@@ -1,15 +1,5 @@
 ---
 const { category } = Astro.props;
+const icons = { code: '</>', kubernetes: '⎈', cloud: '☁', ai: '✳', architecture: '▱', stablecoins: '◉' };
 ---
-<a class={`category-card accent-${category.accent}`} href={category.href}>
-  <span class="category-icon" aria-hidden="true">{{
-    code: '</>',
-    kubernetes: '◈',
-    cloud: '☁',
-    ai: '✳',
-    architecture: '▱',
-    stablecoins: '◎',
-  }[category.id]}</span>
-  <strong>{category.label}</strong>
-  <small>{category.description}</small>
-</a>
+<a class={`domain-card domain-${category.id}`} href={category.href}><span class="domain-icon">{icons[category.id] ?? '◇'}</span><strong>{category.label}</strong><small>{category.description}</small></a>

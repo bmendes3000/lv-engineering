@@ -154,3 +154,22 @@ O código pode ser distribuído sob MIT após decisão do mantenedor. A marca, o
 - O backlog de pautas está em `docs/CONTENT_STRATEGY.md`.
 - O passo a passo para publicar está em `docs/PUBLISHING.md`.
 - Não há comentários, contas de leitores, formulários ou painel público de publicação: o conteúdo é mantido diretamente no GitHub pelo autor.
+
+
+## Visual identity — official direction
+
+The visual system follows the LV Engineering editorial homepage: lavender/purple palette, custom LV mark, illustrated hero with Laura, Valentina and LV Tech Dog, six engineering domains, latest-article spotlight, featured list and image-led article cards. The hero illustration is a local SVG (`public/images/lv-hero.svg`) and article covers are local assets under `public/images/articles/`.
+
+## GitHub Pages setup
+
+1. Create a public repository named `lv-engineering` under your GitHub account.
+2. The site is already configured for `https://bmendes3000.github.io/lv-engineering` (`site` + `base: '/lv-engineering'` in `astro.config.mjs`). When the custom domain `lvengineering.io` goes live, change `site` to `https://lvengineering.io` and remove the `base` line.
+3. Push this project to the `main` branch.
+4. In repository Settings → Pages, select **GitHub Actions** as the build and deployment source.
+5. The workflow publishes on every push to `main`.
+
+The repository is public for reading, but only the repository owner and collaborators you explicitly authorize can write. There is no public article submission, comments, login or reader account system.
+
+## Add a new article
+
+Create a `.mdx` file in `src/content/articles/pt/`, add frontmatter with `title`, `description`, `category`, `pubDate`, `readingTime`, `draft: false` and `cover`. The homepage sorts published articles by `pubDate`; the newest becomes the main spotlight automatically.

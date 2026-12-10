@@ -1,13 +1,27 @@
 ---
 const base = import.meta.env.BASE_URL;
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import ArticleCard from '../../components/ArticleCard.astro';
 import CategoryCard from '../../components/CategoryCard.astro';
 import { categories } from '../../data/categories';
 import { getCollection } from 'astro:content';
 const articles = (await getCollection('articlesEn', ({ data }) => !data.draft)).sort((a,b) => b.data.pubDate.valueOf()-a.data.pubDate.valueOf());
+const newest = articles[0];
+const featured = articles.slice(1,4);
+const recent = articles.slice(0,6);
 ---
-<BaseLayout title="LV Engineering — Engineering Beyond Boundaries" lang="en">
-  <section class="hero container"><div class="hero-copy"><p class="eyebrow">SOFTWARE · CLOUD · INFRA · AI · DIGITAL FINANCE</p><h1>Building real solutions through technology.</h1><p>Architecture, infrastructure, software development, artificial intelligence and digital finance — practical knowledge shared with the engineering community.</p><div class="hero-actions"><a class="button button-primary" href={`${base}en/articles/`}>Explore articles →</a><a class="button button-secondary" href="https://github.com/">GitHub ↗</a></div><p class="dedication">Inspired by Laura & Valentina.</p></div><div class="hero-illustration"><span class="sun"></span><span class="fuji">△</span><span class="sakura">✿　✿</span><div class="mascot-dog">🐶<small>LV TECH DOG</small></div></div></section>
-  <section class="container section"><div class="section-heading"><div><p class="eyebrow">EXPLORE</p><h2>Engineering areas</h2></div></div><div class="category-grid">{categories.map((category) => <CategoryCard category={{...category, href: category.href.replace(`${base}pt/engenharia/`, `${base}en/engineering/`)}} />)}</div></section>
-  <section class="container section"><div class="section-heading"><div><p class="eyebrow">LATEST</p><h2>Latest articles</h2></div></div><div class="article-grid">{articles.map((article) => <article class="article-card"><div class="article-card-art"></div><div class="article-card-content"><p class="eyebrow">{article.data.category}</p><h3>{article.data.title}</h3><p>{article.data.description}</p></div></article>)}</div></section>
-</BaseLayout>
+<BaseLayout title="LV Engineering — Engineering Beyond Boundaries" lang="en" description="Architecture, infrastructure, software development and artificial intelligence, focused on practical, scalable engineering.">
+<main>
+<section class="home-hero"><div class="container hero-grid"><div class="hero-copy">
+<p class="eyebrow">SOFTWARE · CLOUD · INFRA · AI · STABLECOINS</p>
+<h1>Building real solutions through technology.</h1>
+<p class="hero-description">Architecture, infrastructure, software development and artificial intelligence, focused on practical, scalable engineering.</p>
+<div class="hero-actions"><a class="button-primary" href={`${base}en/articles/`}>▤ &nbsp; Explore articles &nbsp; →</a><a class="button-secondary" href="https://github.com/" target="_blank" rel="noreferrer">◉ &nbsp; GitHub</a></div>
+<div class="hero-signature">Engineering Beyond Boundaries.</div></div>
+<div class="hero-art"><img src={`${base}images/lv-hero.svg`} alt="Laura, Valentina and the LV Tech Dog mascot in front of Mount Fuji" fetchpriority="high"/></div></div></section>
+<section class="container domains-section"><div class="domain-grid">{categories.map((category)=><CategoryCard category={{...category, href: category.href.replace(`${base}pt/engenharia/`, `${base}en/engineering/`)}} />)}</div></section>
+{newest && <section class="container editorial-section"><div class="section-heading"><h2><span class="heading-icon">★</span> Latest article</h2><a href={`${base}en/articles/`}>All articles →</a></div>
+<div class="home-editorial-grid"><div class="newest-card"><ArticleCard article={newest} lang="en" featured={true}/><span class="new-pill">New ✦</span></div>
+{featured.length > 0 && <aside class="featured-list"><h2><span class="heading-icon">↗</span> Featured articles</h2>{featured.map((article)=><a class="featured-row" href={`${base}en/articles/${article.id.split('/').pop()}/`}><img src={`${base}${(article.data.cover ?? '/images/articles/architecture.svg').replace(/^\//, '')}`} alt="" loading="lazy"/><span class="featured-row-copy"><small>{article.data.category.toUpperCase()}</small><strong>{article.data.title}</strong><em>{article.data.pubDate.toLocaleDateString('en-US')} · {article.data.readingTime ?? 8} min</em></span></a>)}</aside>}</div></section>}
+<section class="container editorial-section recent-section"><div class="section-heading"><h2><span class="heading-icon">▤</span> Recent articles</h2><a href={`${base}en/articles/`}>View all articles →</a></div><div class="article-grid home-recent-grid">{recent.map((article)=><ArticleCard article={article} lang="en"/>)}</div></section>
+</main></BaseLayout>
