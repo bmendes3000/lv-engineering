@@ -14,6 +14,6 @@ const articles = (await getCollection('articlesEn', ({ data }) => !data.draft &&
 <BaseLayout title={`${category.label} | LV Engineering`} lang="en">
   <section class="container page-intro"><p class="eyebrow">ENGINEERING DOMAIN</p><h1>{category.label}</h1><p>{category.description}</p></section>
   <section class="container section">
-    {articles.length ? <div class="article-grid">{articles.map((article) => <article class="article-card"><div class="article-card-art"></div><div class="article-card-content"><p class="eyebrow">{category.label}</p><h3><a href={`\${base}en/articles/${article.id}/`}>{article.data.title}</a></h3><p>{article.data.description}</p></div></article>)}</div> : <p class="notice">Articles for this topic are coming soon.</p>}
+    {articles.length ? <div class="article-grid">{articles.map((article) => <article class="article-card"><div class="article-card-art"></div><div class="article-card-content"><p class="eyebrow">{category.label}</p><h3><a href={`${base}en/articles/${article.id}/`}>{article.data.title}</a></h3><p>{article.data.description}</p></div></article>)}</div> : <p class="notice">Articles for this topic are coming soon.</p>}
   </section>
 </BaseLayout>

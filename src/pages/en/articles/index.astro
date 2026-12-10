@@ -6,5 +6,5 @@ const articles = (await getCollection('articlesEn', ({data}) => !data.draft)).so
 ---
 <BaseLayout title="Articles | LV Engineering" lang="en">
   <section class="container page-intro"><p class="eyebrow">KNOWLEDGE BASE</p><h1>Engineering articles</h1><p>Practical experience, technical decisions and reproducible labs.</p></section>
-  <section class="container section"><div class="article-grid">{articles.map((article) => <article class="article-card"><div class="article-card-art"></div><div class="article-card-content"><p class="eyebrow">{article.data.category}</p><h3><a href={`\${base}en/articles/${article.id}/`}>{article.data.title}</a></h3><p>{article.data.description}</p><small>{article.data.readingTime ?? 8} min read</small></div></article>)}</div></section>
+  <section class="container section"><div class="article-grid">{articles.map((article) => <article class="article-card"><div class="article-card-art"></div><div class="article-card-content"><p class="eyebrow">{article.data.category}</p><h3><a href={`${base}en/articles/${article.id}/`}>{article.data.title}</a></h3><p>{article.data.description}</p><small>{article.data.readingTime ?? 8} min read</small></div></article>)}</div></section>
 </BaseLayout>
