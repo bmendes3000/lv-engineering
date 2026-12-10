@@ -1,0 +1,19 @@
+---
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import ArticleCard from '../../../components/ArticleCard.astro';
+import { getCollection } from 'astro:content';
+const articles = (await getCollection('articlesPt', ({data}) => !data.draft)).sort((a,b)=>b.data.pubDate.valueOf()-a.data.pubDate.valueOf());
+---
+<BaseLayout title="Artigos | LV Engineering" lang="pt">
+  <section class="container page-intro"><p class="eyebrow">KNOWLEDGE BASE</p><h1>Artigos de engenharia</h1><p>Experiências, decisões técnicas, laboratórios e guias reproduzíveis.</p><input class="search-input" type="search" placeholder="Buscar artigos..." aria-label="Buscar artigos" data-search /></section>
+  <section class="container section"><div class="article-grid">{articles.map((article) => <ArticleCard article={article} lang="pt" />)}</div></section>
+  <script>
+    const search = document.querySelector<HTMLInputElement>('[data-search]');
+    search?.addEventListener('input', () => {
+      const query = search.value.toLocaleLowerCase();
+      document.querySelectorAll<HTMLElement>('.article-card').forEach((card) => {
+        card.hidden = !card.innerText.toLocaleLowerCase().includes(query);
+      });
+    });
+  </script>
+</BaseLayout>

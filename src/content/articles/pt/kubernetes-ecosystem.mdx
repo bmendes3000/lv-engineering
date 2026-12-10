@@ -1,0 +1,58 @@
+---
+title: "Kubernetes: entendendo o ecossistema"
+description: "Uma visão prática dos componentes, addons, networking e estratégias de escalabilidade."
+category: "kubernetes"
+tags: ["Kubernetes", "EKS", "Addons", "Platform Engineering"]
+difficulty: "intermediate"
+lang: "pt"
+pubDate: 2026-12-08
+readingTime: 12
+cover: "/images/articles/kubernetes.svg"\nfeatured: true
+translationKey: "kubernetes-ecosystem"
+---
+
+## Visão geral
+
+Kubernetes é uma plataforma de orquestração de containers. Para operar bem um cluster, é importante entender o plano de controle, os nós de trabalho e os componentes que ampliam suas capacidades.
+
+## Control Plane e Worker Nodes
+
+O Control Plane mantém o estado desejado e coordena o cluster. Os Worker Nodes executam os Pods que hospedam as aplicações.
+
+## Addons essenciais
+
+- **CNI:** conectividade de rede entre Pods.
+- **CoreDNS:** descoberta de serviços.
+- **Ingress Controller ou Gateway:** entrada de tráfego HTTP.
+- **Metrics Server:** métricas básicas para autoscaling.
+- **Observabilidade:** métricas, logs e traces.
+
+## Escalabilidade
+
+HPA escala réplicas de workloads com base em métricas. KEDA permite escalar workloads com base em eventos e fontes externas.
+
+## Laboratório
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lv-demo
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: lv-demo
+  template:
+    metadata:
+      labels:
+        app: lv-demo
+    spec:
+      containers:
+        - name: app
+          image: nginx:1.27
+          ports:
+            - containerPort: 80
+```
+
+Aplique com `kubectl apply -f deployment.yaml` e acompanhe com `kubectl get pods -w`.

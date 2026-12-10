@@ -1,0 +1,37 @@
+---
+title: "Go Channels: practical concurrency patterns"
+description: "Combining channels, workers and backpressure to build more predictable concurrent pipelines."
+category: "code"
+tags: ["Go", "Concurrency", "Channels", "Backpressure"]
+difficulty: "intermediate"
+lang: "en"
+pubDate: 2026-12-09
+readingTime: 10
+cover: "/images/articles/code.svg"\nfeatured: false
+translationKey: "go-channels"
+---
+
+## The problem
+
+Concurrency helps process more work at once, but introduces challenges around resource pressure, cancellation, ordering and failures.
+
+## A simple pipeline
+
+In Go, channels allow goroutines to communicate results without directly sharing memory.
+
+```go
+jobs := make(chan Job)
+results := make(chan Result)
+```
+
+## Backpressure
+
+A bounded buffer makes pipeline capacity explicit. When consumers cannot keep up, sends block and pressure propagates upstream.
+
+## Production checklist
+
+- Set concurrency limits.
+- Propagate `context.Context` for cancellation.
+- Close channels in the component that owns production.
+- Measure queue depth, latency and error rate.
+- Test shutdown and partial failures.

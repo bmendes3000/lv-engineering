@@ -1,0 +1,18 @@
+---
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { categories } from '../../../data/categories';
+import { getCollection } from 'astro:content';
+
+export async function getStaticPaths() {
+  return categories.map((category) => ({ params: { category: category.id }, props: { category } }));
+}
+const { category } = Astro.props;
+const articles = (await getCollection('articlesEn', ({ data }) => !data.draft && data.category === category.id))
+  .sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
+---
+<BaseLayout title={`${category.label} | LV Engineering`} lang="en">
+  <section class="container page-intro"><p class="eyebrow">ENGINEERING DOMAIN</p><h1>{category.label}</h1><p>{category.description}</p></section>
+  <section class="container section">
+    {articles.length ? <div class="article-grid">{articles.map((article) => <article class="article-card"><div class="article-card-art"></div><div class="article-card-content"><p class="eyebrow">{category.label}</p><h3><a href={`/en/articles/${article.id}/`}>{article.data.title}</a></h3><p>{article.data.description}</p></div></article>)}</div> : <p class="notice">Articles for this topic are coming soon.</p>}
+  </section>
+</BaseLayout>

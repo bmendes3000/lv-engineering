@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://lvengineering.io/sitemap-index.xml

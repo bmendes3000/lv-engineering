@@ -1,0 +1,43 @@
+---
+title: "Go Channels: padrões de concorrência na prática"
+description: "Como combinar channels, workers e backpressure para construir pipelines concorrentes mais previsíveis."
+category: "code"
+tags: ["Go", "Concurrency", "Channels", "Backpressure"]
+difficulty: "intermediate"
+lang: "pt"
+pubDate: 2026-12-09
+readingTime: 10
+cover: "/images/articles/code.svg"\nfeatured: false
+translationKey: "go-channels"
+---
+
+## O problema
+
+Concorrência permite processar mais trabalho ao mesmo tempo, mas também cria desafios: pressão sobre recursos, cancelamento, ordenação e tratamento de falhas.
+
+## Um pipeline simples
+
+Em Go, channels permitem que goroutines comuniquem resultados sem compartilhar diretamente a mesma memória.
+
+```go
+jobs := make(chan Job)
+results := make(chan Result)
+
+go worker(ctx, jobs, results)
+```
+
+## Backpressure
+
+Um buffer limitado ajuda a tornar explícita a capacidade do pipeline. Quando consumidores não acompanham os produtores, o envio bloqueia e a pressão retorna à origem.
+
+## Checklist de produção
+
+- Defina limites de concorrência.
+- Propague `context.Context` para cancelamento.
+- Feche channels no componente responsável pela produção.
+- Meça filas, latência e taxa de erro.
+- Teste shutdown e falhas parciais.
+
+## Próximo passo
+
+Construa um laboratório com dois workers, uma fila limitada e métricas de throughput.

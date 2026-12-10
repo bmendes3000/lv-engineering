@@ -1,0 +1,20 @@
+---
+import { categoryLabel } from '../data/categories';
+const { article, lang = 'pt' } = Astro.props;
+const href = lang === 'pt'
+  ? `/pt/artigos/${article.id.replace(/^.*?\//, '')}/`
+  : `/en/articles/${article.id.replace(/^.*?\//, '')}/`;
+const cover = article.data.cover ?? '/images/articles/architecture.svg';
+---
+<article class="article-card" data-pagefind-body>
+  <a class="article-card-art" href={href} aria-label={article.data.title}>
+    <img src={cover} alt="" loading="lazy" width="1200" height="675" />
+    <span>{categoryLabel(article.data.category)}</span>
+  </a>
+  <div class="article-card-content">
+    <p class="eyebrow">{categoryLabel(article.data.category)} · {article.data.difficulty}</p>
+    <h3><a href={href}>{article.data.title}</a></h3>
+    <p>{article.data.description}</p>
+    <small>{article.data.pubDate.toLocaleDateString(lang === 'pt' ? 'pt-BR' : 'en-US')} · {article.data.readingTime ?? 8} min</small>
+  </div>
+</article>

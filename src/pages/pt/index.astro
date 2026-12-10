@@ -1,0 +1,35 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import CategoryCard from '../../components/CategoryCard.astro';
+import ArticleCard from '../../components/ArticleCard.astro';
+import { categories } from '../../data/categories';
+import { getCollection } from 'astro:content';
+const articles = (await getCollection('articlesPt', ({ data }) => !data.draft))
+  .sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
+const featured = articles[0];
+const latest = articles.filter((article) => article.id !== featured?.id).slice(0, 6);
+---
+<BaseLayout title="LV Engineering — Engenharia além dos limites" lang="pt">
+  <section class="hero container">
+    <div class="hero-copy">
+      <p class="eyebrow">SOFTWARE · CLOUD · INFRA · AI · DIGITAL FINANCE</p>
+      <h1>Construindo soluções reais em tecnologia.</h1>
+      <p>Arquitetura, infraestrutura, desenvolvimento, inteligência artificial e finanças digitais — conhecimento construído na prática e compartilhado com a comunidade.</p>
+      <div class="hero-actions"><a class="button button-primary" href="/pt/artigos/">Explorar artigos →</a><a class="button button-secondary" href="https://github.com/">Código-fonte ↗</a></div>
+      <p class="dedication">Inspired by Laura & Valentina.</p>
+    </div>
+    <div class="hero-illustration" role="img" aria-label="Ilustração conceitual da LV Engineering"><span class="sun"></span><span class="fuji">△</span><span class="sakura">✿　✿</span><div class="mascot-dog">🐶<small>LV TECH DOG</small></div></div>
+  </section>
+  <section class="container section">
+    <div class="section-heading"><div><p class="eyebrow">EXPLORE</p><h2>Áreas de engenharia</h2></div><a href="/pt/engenharia/">Todas as áreas →</a></div>
+    <div class="category-grid">{categories.map((category) => <CategoryCard category={category} />)}</div>
+  </section>
+  {featured && <section class="container section">
+    <div class="section-heading"><div><p class="eyebrow">PUBLICAÇÃO MAIS RECENTE</p><h2>Em destaque</h2></div><a href="/pt/artigos/">Todos os artigos →</a></div>
+    <div class="featured-article"><ArticleCard article={featured} lang="pt" /></div>
+  </section>}
+  <section class="container section">
+    <div class="section-heading"><div><p class="eyebrow">CONHECIMENTO EM MOVIMENTO</p><h2>Mais publicações</h2></div></div>
+    <div class="article-grid">{latest.map((article) => <ArticleCard article={article} lang="pt" />)}</div>
+  </section>
+</BaseLayout>

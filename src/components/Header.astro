@@ -1,0 +1,31 @@
+---
+const { lang = 'pt' } = Astro.props;
+const isEnglish = lang === 'en';
+const home = isEnglish ? '/en/' : '/pt/';
+const articles = isEnglish ? '/en/articles/' : '/pt/artigos/';
+const domains = isEnglish ? '/en/engineering/' : '/pt/engenharia/';
+---
+<header class="site-header">
+  <a class="brand" href={home} aria-label="LV Engineering - início">
+    <span class="brand-mark">LV</span>
+    <span><strong>LV Engineering</strong><small>Engineering Beyond Boundaries.</small></span>
+  </a>
+  <nav aria-label="Navegação principal">
+    <a href={home}>{isEnglish ? 'Home' : 'Início'}</a>
+    <a href={articles}>{isEnglish ? 'Articles' : 'Artigos'}</a>
+    <a href={domains}>{isEnglish ? 'Domains' : 'Áreas'}</a>
+  </nav>
+  <div class="header-actions">
+    <a href={isEnglish ? '/pt/' : '/en/'} aria-label="Trocar idioma">{isEnglish ? 'EN' : 'PT'} | {isEnglish ? 'PT' : 'EN'}</a>
+    <button class="theme-toggle" type="button" aria-label="Alternar tema">◐</button>
+  </div>
+</header>
+<script>
+  const toggle = document.querySelector<HTMLButtonElement>('.theme-toggle');
+  toggle?.addEventListener('click', () => {
+    document.documentElement.classList.toggle('dark');
+    localStorage.setItem('lv-theme', document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+  });
+  const savedTheme = localStorage.getItem('lv-theme');
+  if (savedTheme === 'dark') document.documentElement.classList.add('dark');
+</script>

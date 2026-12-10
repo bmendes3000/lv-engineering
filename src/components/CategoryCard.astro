@@ -1,0 +1,15 @@
+---
+const { category } = Astro.props;
+---
+<a class={`category-card accent-${category.accent}`} href={category.href}>
+  <span class="category-icon" aria-hidden="true">{{
+    code: '</>',
+    kubernetes: '◈',
+    cloud: '☁',
+    ai: '✳',
+    architecture: '▱',
+    stablecoins: '◎',
+  }[category.id]}</span>
+  <strong>{category.label}</strong>
+  <small>{category.description}</small>
+</a>

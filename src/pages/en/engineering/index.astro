@@ -1,0 +1,9 @@
+---
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import CategoryCard from '../../../components/CategoryCard.astro';
+import { categories } from '../../../data/categories';
+---
+<BaseLayout title="Engineering | LV Engineering" lang="en">
+  <section class="container page-intro"><p class="eyebrow">ENGINEERING DOMAINS</p><h1>Explore engineering</h1><p>Technical content organized by domain.</p></section>
+  <section class="container section"><div class="category-grid">{categories.map((category) => <CategoryCard category={{...category, href: category.href.replace('/pt/engenharia/', '/en/engineering/')}} />)}</div></section>
+</BaseLayout>

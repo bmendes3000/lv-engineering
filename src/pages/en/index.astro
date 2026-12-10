@@ -1,0 +1,12 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import CategoryCard from '../../components/CategoryCard.astro';
+import { categories } from '../../data/categories';
+import { getCollection } from 'astro:content';
+const articles = (await getCollection('articlesEn', ({ data }) => !data.draft)).sort((a,b) => b.data.pubDate.valueOf()-a.data.pubDate.valueOf());
+---
+<BaseLayout title="LV Engineering — Engineering Beyond Boundaries" lang="en">
+  <section class="hero container"><div class="hero-copy"><p class="eyebrow">SOFTWARE · CLOUD · INFRA · AI · DIGITAL FINANCE</p><h1>Building real solutions through technology.</h1><p>Architecture, infrastructure, software development, artificial intelligence and digital finance — practical knowledge shared with the engineering community.</p><div class="hero-actions"><a class="button button-primary" href="/en/articles/">Explore articles →</a><a class="button button-secondary" href="https://github.com/">GitHub ↗</a></div><p class="dedication">Inspired by Laura & Valentina.</p></div><div class="hero-illustration"><span class="sun"></span><span class="fuji">△</span><span class="sakura">✿　✿</span><div class="mascot-dog">🐶<small>LV TECH DOG</small></div></div></section>
+  <section class="container section"><div class="section-heading"><div><p class="eyebrow">EXPLORE</p><h2>Engineering areas</h2></div></div><div class="category-grid">{categories.map((category) => <CategoryCard category={{...category, href: category.href.replace('/pt/engenharia/', '/en/engineering/')}} />)}</div></section>
+  <section class="container section"><div class="section-heading"><div><p class="eyebrow">LATEST</p><h2>Latest articles</h2></div></div><div class="article-grid">{articles.map((article) => <article class="article-card"><div class="article-card-art"></div><div class="article-card-content"><p class="eyebrow">{article.data.category}</p><h3>{article.data.title}</h3><p>{article.data.description}</p></div></article>)}</div></section>
+</BaseLayout>
