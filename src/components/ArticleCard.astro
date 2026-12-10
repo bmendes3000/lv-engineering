@@ -1,10 +1,11 @@
 ---
+const base = import.meta.env.BASE_URL;
 import { categoryLabel } from '../data/categories';
 const { article, lang = 'pt' } = Astro.props;
 const href = lang === 'pt'
-  ? `/pt/artigos/${article.id.replace(/^.*?\//, '')}/`
-  : `/en/articles/${article.id.replace(/^.*?\//, '')}/`;
-const cover = article.data.cover ?? '/images/articles/architecture.svg';
+  ? `${base}pt/artigos/${article.id.replace(/^.*?\//, '')}/`
+  : `${base}en/articles/${article.id.replace(/^.*?\//, '')}/`;
+const cover = base + (article.data.cover ?? '/images/articles/architecture.svg').replace(/^\//, '');
 ---
 <article class="article-card" data-pagefind-body>
   <a class="article-card-art" href={href} aria-label={article.data.title}>

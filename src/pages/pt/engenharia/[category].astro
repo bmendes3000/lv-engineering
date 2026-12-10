@@ -1,4 +1,5 @@
 ---
+const base = import.meta.env.BASE_URL;
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import ArticleCard from '../../../components/ArticleCard.astro';
 import { categories } from '../../../data/categories';
@@ -13,19 +14,19 @@ const articles = (await getCollection('articlesPt', ({ data }) => !data.draft &&
   .sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
 
 const categoryArt = {
-  code: '/images/articles/code.svg',
-  kubernetes: '/images/articles/kubernetes.svg',
-  cloud: '/images/articles/cloud.svg',
-  ai: '/images/articles/ai.svg',
-  architecture: '/images/articles/architecture.svg',
-  stablecoins: '/images/articles/stablecoins.svg',
-}[category.id] ?? '/images/articles/architecture.svg';
+  code: `${base}images/articles/code.svg`,
+  kubernetes: `${base}images/articles/kubernetes.svg`,
+  cloud: `${base}images/articles/cloud.svg`,
+  ai: `${base}images/articles/ai.svg`,
+  architecture: `${base}images/articles/architecture.svg`,
+  stablecoins: `${base}images/articles/stablecoins.svg`,
+}[category.id] ?? `${base}images/articles/architecture.svg`;
 ---
 <BaseLayout title={`${category.label} | LV Engineering`} lang="pt" description={category.description}>
   <section class={`category-hero category-${category.id}`}>
     <div class="container category-hero-inner">
       <div class="category-hero-copy">
-        <a class="back-link" href="/pt/">← Voltar para a home</a>
+        <a class="back-link" href={`\${base}pt/`}>← Voltar para a home</a>
         <p class="eyebrow">LV ENGINEERING <span>·</span> ENGINEERING DOMAIN</p>
         <h1>{category.label}</h1>
         <p class="category-description">{category.description}</p>
@@ -48,7 +49,7 @@ const categoryArt = {
         <p class="eyebrow">EXPLORE ESTA ÁREA</p>
         <h2>{articles.length ? 'Artigos e ideias' : 'Conteúdo em preparação'}</h2>
       </div>
-      <a href="/pt/engenharia/">Explorar outras áreas →</a>
+      <a href={`\${base}pt/engenharia/`}>Explorar outras áreas →</a>
     </div>
     {articles.length
       ? <div class="article-grid">{articles.map((article) => <ArticleCard article={article} lang="pt" />)}</div>
@@ -56,7 +57,7 @@ const categoryArt = {
           <p class="eyebrow">EM PREPARAÇÃO</p>
           <h2>Novas ideias estão a caminho.</h2>
           <p>Esta área já faz parte do universo editorial do LV Engineering. Os artigos aparecerão aqui assim que forem publicados.</p>
-          <a href="/pt/">Voltar para a página inicial →</a>
+          <a href={`\${base}pt/`}>Voltar para a página inicial →</a>
         </div>}
   </section>
 </BaseLayout>

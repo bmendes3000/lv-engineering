@@ -1,4 +1,5 @@
 ---
+const base = import.meta.env.BASE_URL;
 import { getCollection, render } from 'astro:content';
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 export async function getStaticPaths() {
@@ -10,9 +11,9 @@ const { Content } = await render(entry);
 ---
 <BaseLayout title={`${entry.data.title} | LV Engineering`} description={entry.data.description} lang="en">
   <article class="container article-page">
-    <a class="back-link" href="/en/articles/">← All articles</a>
+    <a class="back-link" href={`\${base}en/articles/`}>← All articles</a>
     <header class="article-header"><p class="eyebrow">{entry.data.category} · {entry.data.difficulty}</p><h1>{entry.data.title}</h1><p class="article-lead">{entry.data.description}</p><small>{entry.data.pubDate.toLocaleDateString('en-US')} · {entry.data.readingTime ?? 8} min read</small></header>
     <div class="article-body"><Content /></div>
-    <footer class="article-end"><p>Inspired by Laura & Valentina.</p><a href="/en/articles/">← Back to articles</a></footer>
+    <footer class="article-end"><p>Inspired by Laura & Valentina.</p><a href={`\${base}en/articles/`}>← Back to articles</a></footer>
   </article>
 </BaseLayout>
