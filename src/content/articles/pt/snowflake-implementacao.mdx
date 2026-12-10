@@ -61,64 +61,77 @@ Quando um servidor precisa de um ID, ele segue este fluxo — tudo local, sem re
 
 O único ponto de coordenação do sistema inteiro é a atribuição do worker ID na inicialização. Enquanto dois processos vivos não compartilharem o mesmo worker ID — e o relógio não voltar — não há colisão possível.
 
-### Implementando em Java
+### Implementando em Go
 
-```java
-public final class SnowflakeIdGenerator {
+```go
+package snowflake
 
-    private static final long EPOCH = 1735689600000L; // 2025-01-01 UTC — escolha a sua
-    private static final long WORKER_ID_BITS = 10L;
-    private static final long SEQUENCE_BITS = 12L;
-    private static final long MAX_WORKER_ID = (1L << WORKER_ID_BITS) - 1; // 1023
-    private static final long MAX_SEQUENCE = (1L << SEQUENCE_BITS) - 1;   // 4095
-    private static final long WORKER_ID_SHIFT = SEQUENCE_BITS;             // 12
-    private static final long TIMESTAMP_SHIFT = SEQUENCE_BITS + WORKER_ID_BITS; // 22
+import (
+	"errors"
+	"sync"
+	"time"
+)
 
-    private final long workerId;
-    private long lastTimestamp = -1L;
-    private long sequence = 0L;
+const (
+	epoch          int64 = 1735689600000 // 2025-01-01 UTC — escolha a sua
+	workerIDBits   uint  = 10
+	sequenceBits   uint  = 12
+	maxWorkerID    int64 = (1 << workerIDBits) - 1 // 1023
+	maxSequence    int64 = (1 << sequenceBits) - 1 // 4095
+	workerIDShift  uint  = sequenceBits            // 12
+	timestampShift uint  = sequenceBits + workerIDBits // 22
+)
 
-    public SnowflakeIdGenerator(long workerId) {
-        if (workerId < 0 || workerId > MAX_WORKER_ID) {
-            throw new IllegalArgumentException("workerId fora do intervalo 0.." + MAX_WORKER_ID);
-        }
-        this.workerId = workerId;
-    }
-
-    public synchronized long nextId() {
-        long now = System.currentTimeMillis();
-        if (now < lastTimestamp) {
-            // Relógio voltou: recuse em vez de duplicar.
-            throw new IllegalStateException(
-                "Relógio voltou " + (lastTimestamp - now) + " ms");
-        }
-        if (now == lastTimestamp) {
-            sequence = (sequence + 1) & MAX_SEQUENCE;
-            if (sequence == 0) {
-                now = esperarProximoMs(lastTimestamp); // estourou os 4096: espera
-            }
-        } else {
-            sequence = 0;
-        }
-        lastTimestamp = now;
-        return ((now - EPOCH) << TIMESTAMP_SHIFT)
-             | (workerId << WORKER_ID_SHIFT)
-             | sequence;
-    }
-
-    private long esperarProximoMs(long ultimo) {
-        long agora = System.currentTimeMillis();
-        while (agora <= ultimo) {
-            agora = System.currentTimeMillis();
-        }
-        return agora;
-    }
-
-    // Decodificar: o ID carrega a própria certidão de nascimento.
-    public static long timestampDe(long id) { return (id >> TIMESTAMP_SHIFT) + EPOCH; }
-    public static long workerDe(long id)    { return (id >> WORKER_ID_SHIFT) & MAX_WORKER_ID; }
-    public static long sequenciaDe(long id) { return id & MAX_SEQUENCE; }
+type Generator struct {
+	mu            sync.Mutex
+	workerID      int64
+	lastTimestamp int64
+	sequence      int64
 }
+
+func New(workerID int64) (*Generator, error) {
+	if workerID < 0 || workerID > maxWorkerID {
+		return nil, errors.New("workerID fora do intervalo 0..1023")
+	}
+	return &Generator{workerID: workerID, lastTimestamp: -1}, nil
+}
+
+func (g *Generator) NextID() (int64, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+
+	now := time.Now().UnixMilli()
+	if now < g.lastTimestamp {
+		// Relógio voltou: recuse em vez de duplicar.
+		return 0, errors.New("relógio voltou — recuse em vez de duplicar")
+	}
+	if now == g.lastTimestamp {
+		g.sequence = (g.sequence + 1) & maxSequence
+		if g.sequence == 0 {
+			now = waitNextMillis(g.lastTimestamp) // estourou os 4096: espera
+		}
+	} else {
+		g.sequence = 0
+	}
+	g.lastTimestamp = now
+	id := ((now - epoch) << timestampShift) |
+		(g.workerID << workerIDShift) |
+		g.sequence
+	return id, nil
+}
+
+func waitNextMillis(last int64) int64 {
+	now := time.Now().UnixMilli()
+	for now <= last {
+		now = time.Now().UnixMilli()
+	}
+	return now
+}
+
+// Decodificar: o ID carrega a própria certidão de nascimento.
+func TimestampDe(id int64) int64 { return (id >> timestampShift) + epoch }
+func WorkerDe(id int64) int64    { return (id >> workerIDShift) & maxWorkerID }
+func SequenciaDe(id int64) int64 { return id & maxSequence }
 ```
 
 ### Atribuindo o worker ID
