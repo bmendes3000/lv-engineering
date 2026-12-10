@@ -1,5 +1,5 @@
-const base = import.meta.env.BASE_URL;
 import type { Category } from '../types/site';
+const base = (import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : import.meta.env.BASE_URL + '/');
 
 export const categories: Category[] = [
   { id: 'code', label: 'Code', description: 'Go · Java · Kotlin · Python', href: `${base}pt/engenharia/code/`, accent: 'purple' },

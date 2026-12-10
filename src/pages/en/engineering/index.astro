@@ -1,8 +1,8 @@
 ---
-const base = import.meta.env.BASE_URL;
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import CategoryCard from '../../../components/CategoryCard.astro';
 import { categories } from '../../../data/categories';
+const base = (import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : import.meta.env.BASE_URL + '/');
 ---
 <BaseLayout title="Engineering | LV Engineering" lang="en">
   <section class="container page-intro"><p class="eyebrow">ENGINEERING DOMAINS</p><h1>Explore engineering</h1><p>Technical content organized by domain.</p></section>

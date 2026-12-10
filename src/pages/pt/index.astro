@@ -1,14 +1,15 @@
 ---
-const base = import.meta.env.BASE_URL;
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import ArticleCard from '../../components/ArticleCard.astro';
 import CategoryCard from '../../components/CategoryCard.astro';
 import { categories } from '../../data/categories';
 import { getCollection } from 'astro:content';
+const base = (import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : import.meta.env.BASE_URL + '/');
 const articles = (await getCollection('articlesPt', ({ data }) => !data.draft)).sort((a,b) => b.data.pubDate.valueOf()-a.data.pubDate.valueOf());
 const newest = articles[0];
 const featured = articles.slice(1,4);
 const recent = articles.slice(0,6);
+const coverUrl = (cover: string | undefined) => `${base}${(cover ?? '/images/articles/architecture.svg').replace(/^\//, '')}`;
 ---
 <BaseLayout title="LV Engineering — Engineering Beyond Boundaries" lang="pt" description="Arquitetura, infraestrutura, desenvolvimento e inteligência artificial com foco em engenharia prática e escalável.">
 <main>
@@ -22,6 +23,6 @@ const recent = articles.slice(0,6);
 <section class="container domains-section"><div class="domain-grid">{categories.map((category)=><CategoryCard category={category}/>)}</div></section>
 {newest && <section class="container editorial-section"><div class="section-heading"><h2><span class="heading-icon">★</span> Artigo mais recente</h2><a href={`${base}pt/artigos/`}>Todos os artigos →</a></div>
 <div class="home-editorial-grid"><div class="newest-card"><ArticleCard article={newest} lang="pt" featured={true}/><span class="new-pill">Novo ✦</span></div>
-<aside class="featured-list"><h2><span class="heading-icon">↗</span> Artigos em destaque</h2>{featured.map((article)=><a class="featured-row" href={`${base}pt/artigos/${article.id.split('/').pop()}/`}><img src={`${base}${(article.data.cover ?? '/images/articles/architecture.svg').replace(/^\//, '')}`} alt="" loading="lazy"/><span class="featured-row-copy"><small>{article.data.category.toUpperCase()}</small><strong>{article.data.title}</strong><em>{article.data.pubDate.toLocaleDateString('pt-BR')} · {article.data.readingTime ?? 8} min</em></span></a>)}</aside></div></section>}
+<aside class="featured-list"><h2><span class="heading-icon">↗</span> Artigos em destaque</h2>{featured.map((article)=><a class="featured-row" href={`${base}pt/artigos/${article.id.split('/').pop()}/`}><img src={coverUrl(article.data.cover)} alt="" loading="lazy"/><span class="featured-row-copy"><small>{article.data.category.toUpperCase()}</small><strong>{article.data.title}</strong><em>{article.data.pubDate.toLocaleDateString('pt-BR')} · {article.data.readingTime ?? 8} min</em></span></a>)}</aside></div></section>}
 <section class="container editorial-section recent-section"><div class="section-heading"><h2><span class="heading-icon">▤</span> Artigos recentes</h2><a href={`${base}pt/artigos/`}>Ver todos os artigos →</a></div><div class="article-grid home-recent-grid">{recent.map((article)=><ArticleCard article={article} lang="pt"/>)}</div></section>
 </main></BaseLayout>

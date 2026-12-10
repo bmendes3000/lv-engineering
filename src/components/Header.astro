@@ -1,6 +1,6 @@
 ---
-const base = import.meta.env.BASE_URL;
 import { categories } from '../data/categories';
+const base = (import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : import.meta.env.BASE_URL + '/');
 const { lang = 'pt' } = Astro.props;
 const isEnglish = lang === 'en';
 const home = `${base}${isEnglish ? 'en/' : 'pt/'}`;
@@ -32,7 +32,7 @@ const otherLang = `${base}${isEnglish ? 'pt/' : 'en/'}`;
 </header>
 <script>
   const header = document.querySelector('.site-header');
-  const base = header?.dataset.base ?? '/';
+  const base = (header as HTMLElement | null)?.dataset.base ?? '/';
   const root = document.documentElement;
 
   // Tema escuro: aplica o salvo e alterna no botão.
@@ -62,11 +62,11 @@ const otherLang = `${base}${isEnglish ? 'pt/' : 'en/'}`;
       script.onload = () => {
         // @ts-ignore PagefindUI é global do bundle carregado acima.
         new window.PagefindUI({ element: '#search', showSubResults: true, bundlePath: base + 'pagefind/' });
-        document.querySelector('#search input')?.focus();
+        (document.querySelector('#search input') as HTMLElement | null)?.focus();
       };
       document.head.appendChild(script);
     } else {
-      document.querySelector('#search input')?.focus();
+      (document.querySelector('#search input') as HTMLElement | null)?.focus();
     }
   }
   function closeSearch() {

@@ -1,9 +1,9 @@
 ---
-const base = import.meta.env.BASE_URL;
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import ArticleCard from '../../../components/ArticleCard.astro';
 import { categories } from '../../../data/categories';
 import { getCollection } from 'astro:content';
+const base = (import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : import.meta.env.BASE_URL + '/');
 
 export async function getStaticPaths() {
   return categories.map((category) => ({ params: { category: category.id }, props: { category } }));

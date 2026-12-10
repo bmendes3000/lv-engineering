@@ -1,7 +1,7 @@
 ---
-const base = import.meta.env.BASE_URL;
 import Header from '../components/Header.astro';
 import '../styles/global.css';
+const base = (import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : import.meta.env.BASE_URL + '/');
 const { title = 'LV Engineering', description = 'Engenharia de software, cloud, infraestrutura, IA e finanças digitais.', lang = 'pt' } = Astro.props;
 ---
 <!doctype html>

@@ -2,4 +2,4 @@
 const { category } = Astro.props;
 const icons = { code: '</>', kubernetes: '⎈', cloud: '☁', ai: '✳', architecture: '▱', stablecoins: '◉' };
 ---
-<a class={`domain-card domain-${category.id}`} href={category.href}><span class="domain-icon">{icons[category.id] ?? '◇'}</span><strong>{category.label}</strong><small>{category.description}</small></a>
+<a class={`domain-card domain-${category.id}`} href={category.href}><span class="domain-icon">{icons[category.id as keyof typeof icons] ?? '◇'}</span><strong>{category.label}</strong><small>{category.description}</small></a>
