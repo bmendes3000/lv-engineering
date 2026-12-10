@@ -19,7 +19,7 @@ const coverUrl = (cover: string | undefined) => `${base}${(cover ?? '/images/art
 <p class="hero-description">Architecture, infrastructure, software development and artificial intelligence, focused on practical, scalable engineering.</p>
 <div class="hero-actions"><a class="button-primary" href={`${base}en/articles/`}>▤ &nbsp; Explore articles &nbsp; →</a><a class="button-secondary" href="https://github.com/" target="_blank" rel="noreferrer">◉ &nbsp; GitHub</a></div>
 <div class="hero-signature">Engineering Beyond Boundaries.</div></div>
-<div class="hero-art"><img src={`${base}images/lv-hero.svg`} alt="Laura, Valentina and the LV Tech Dog mascot in front of Mount Fuji" fetchpriority="high"/></div></div></section>
+<div class="hero-art"><img src={`${base}images/lv-hero.jpg`} alt="Laura, Valentina and the LV Tech Dog mascot in front of Mount Fuji" fetchpriority="high"/></div></div></section>
 <section class="container domains-section"><div class="domain-grid">{categories.map((category)=><CategoryCard category={{...category, href: category.href.replace(`${base}pt/engenharia/`, `${base}en/engineering/`)}} />)}</div></section>
 {newest && <section class="container editorial-section"><div class="section-heading"><h2><span class="heading-icon">★</span> Latest article</h2><a href={`${base}en/articles/`}>All articles →</a></div>
 <div class="home-editorial-grid"><div class="newest-card"><ArticleCard article={newest} lang="en" featured={true}/><span class="new-pill">New ✦</span></div>
