@@ -61,3 +61,30 @@ body{color:var(--ink);background:var(--paper)}
 .search-close{position:absolute;top:10px;right:10px;z-index:2}
 .search-panel .pagefind-ui__search-input{border-radius:10px}
 .search-panel .pagefind-ui__result-link{color:var(--ink)}
+
+/* Tema escuro: a identidade editorial (camada 2) redefine --paper e fundos
+   claros sem variante escura, então o fundo ficava branco e os textos
+   sumiam. Este bloco cobre tudo que a camada 2 deixou claro. */
+:root.dark{--paper:#151426;--surface:#211e32;--soft:#1b192b;--ink:#f5f3fb;--muted:#b6b1c8;--line:#38344b;--lavender:#30294b}
+:root.dark .site-header{background:rgba(33,30,50,.93);border-bottom-color:var(--line)}
+:root.dark .site-header nav a,:root.dark .header-actions a{color:var(--ink)}
+:root.dark .brand small{color:var(--muted)}
+:root.dark .home-hero{background:radial-gradient(ellipse at 80% 45%,#2a2140 0%,transparent 44%),linear-gradient(110deg,#151426 0%,#1b1830 50%,#241d3d 100%);border-bottom-color:var(--line)}
+:root.dark .hero-description{color:var(--muted)}
+:root.dark .hero-signature{color:var(--muted)}
+:root.dark .button-secondary{border-color:var(--line);color:var(--ink);background:transparent}
+:root.dark .domain-card,:root.dark .domain-kubernetes,:root.dark .domain-cloud,:root.dark .domain-ai,:root.dark .domain-architecture,:root.dark .domain-stablecoins{background:linear-gradient(145deg,#241e3d,#1d1830);border-color:var(--line)}
+:root.dark .domain-card small{color:var(--muted)}
+:root.dark .article-card{background:var(--surface);border-color:var(--line);box-shadow:none}
+:root.dark .article-card-art{background:var(--lavender)}
+:root.dark .article-card-content p{color:var(--muted)}
+:root.dark .article-meta{color:var(--muted)}
+:root.dark .featured-row{border-bottom-color:var(--line)}
+:root.dark .featured-row-copy em{color:var(--muted)}
+:root.dark .category-hero,:root.dark .category-hero.category-kubernetes,:root.dark .category-hero.category-cloud,:root.dark .category-hero.category-ai,:root.dark .category-hero.category-architecture,:root.dark .category-hero.category-stablecoins{background:linear-gradient(110deg,#151426 0%,#1b1830 55%,#241d3d 100%)}
+:root.dark .category-hero h1{color:var(--ink)}
+:root.dark .category-description{color:var(--muted)}
+:root.dark .category-meta{color:var(--muted)}
+:root.dark .category-hero-art{background:var(--surface)}
+:root.dark .category-art-label{background:var(--surface);color:var(--muted)}
+:root.dark .category-hero:before{border-color:#9a83d522;box-shadow:0 0 0 42px #9a83d20b,0 0 0 90px #9a83d208}
