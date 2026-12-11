@@ -1,0 +1,223 @@
+---
+title: "Consistent Hashing: o anel que não quebra quando um servidor cai"
+description: "Como distribuir chaves entre servidores sem rehash de tudo quando um nó entra ou sai — a estratégia do Dynamo da Amazon, do Cassandra e do Akamai."
+category: "architecture"
+tags: ["Consistent Hashing", "Sistemas distribuídos", "Escalabilidade", "Arquitetura"]
+difficulty: "intermediate"
+lang: "pt"
+pubDate: 2026-12-10
+readingTime: 10
+cover: "/images/articles/architecture.svg"
+featured: false
+translationKey: "consistent-hashing"
+---
+
+## Um treino guiado, não um manual seco
+
+Pense neste artigo como um treino com um coach ao lado: primeiro a gente entende o jogo, depois aquece com o básico e só então entra nas jogadas avançadas. E a metáfora já vem no nome: imagine um anel — como uma pista de corrida circular — onde servidores e chaves correm juntos. Cada chave pertence ao primeiro servidor que encontra no sentido horário. Quando um servidor entra ou sai da pista, só os vizinhos dele sentem a mudança. O resto do anel nem percebe.
+
+## O problema: o hash com módulo quebra quando o time muda
+
+Imagine um cache distribuído com dez servidores. O jeito ingênuo de decidir onde guardar cada chave é `hash(chave) % 10`. Funciona — até o dia em que um servidor cai, ou você adiciona um décimo primeiro. Aí o divisor muda de 10 para 9 (ou 11), e praticamente **todas** as chaves mudam de dono. O cache inteiro vira pó: cada leitura vira um miss, cada miss bate no banco, e o banco cai junto. É o famoso *thundering herd* — e ele acontece justo no momento em que o sistema já está ferido.
+
+O que a gente quer, na prática:
+
+- **Estabilidade**: adicionar ou remover um nó só move uma fração das chaves — idealmente `1/N`, não quase todas;
+- **Balanceamento**: as chaves se espalham de forma razoavelmente uniforme entre os nós;
+- **Sem coordenação central**: qualquer cliente decide sozinho onde uma chave mora, só olhando o anel;
+- **Heterogeneidade**: um servidor maior pode carregar mais chaves que um menor.
+
+Em 2007, o paper do **Dynamo da Amazon** popularizou a resposta: colocar servidores e chaves no mesmo anel de hash — o *consistent hashing*.
+
+## A anatomia do anel: hash, sentido horário e nós virtuais
+
+O anel é o intervalo de um hash — por exemplo, de `0` a `2^32 - 1` — enrolado num círculo. Funciona assim:
+
+1. Aplica-se uma função de hash ao nome de cada servidor: esse número é a **posição do servidor no anel**;
+2. Aplica-se a mesma função a cada chave: a chave pertence ao **primeiro servidor no sentido horário** a partir da sua posição;
+3. Quando um servidor entra, ele assume só as chaves entre ele e o vizinho anterior — cerca de `1/N` do total;
+4. Quando um servidor sai, suas chaves passam para o próximo servidor no sentido horário — de novo, só `1/N`.
+
+O truque que as big techs usam é o dos **nós virtuais**: cada servidor físico aparece várias vezes no anel — digamos, 100 ou 200 réplicas, cada uma com um hash diferente (`servidor-0`, `servidor-1`, ...). Sem isso, um servidor pode ter azar e cair num trecho vazio do anel, ficando ocioso enquanto o vizinho afunda. Com nós virtuais, a carga se distribui de forma bem mais uniforme, e um servidor maior pode simplesmente ganhar mais réplicas que os outros. O Dynamo, o Cassandra e o Akamai usam essa ideia; o paper original do Dynamo fala em nós virtuais como o mecanismo que permite mover carga entre máquinas de capacidades diferentes.
+
+## Como funciona na prática
+
+Quando um cliente precisa guardar ou buscar uma chave, o fluxo é todo local, sem pedir permissão a ninguém:
+
+1. Calcula o hash da chave;
+2. Procura no anel ordenado o primeiro nó virtual com hash maior ou igual ao da chave (busca binária — `O(log M)`, onde `M` é o número de nós virtuais);
+3. Se passar do fim do anel, volta para o começo — o anel é circular;
+4. O servidor físico dono daquele nó virtual é o responsável pela chave.
+
+Adicionar um servidor é inserir suas réplicas no anel ordenado; remover é tirá-las. Nada mais precisa ser recalculado.
+
+### Implementando em Go
+
+```go
+package ring
+
+import (
+	"fmt"
+	"hash/fnv"
+	"sort"
+	"strconv"
+	"sync"
+)
+
+// Ring é um anel de consistent hashing com nós virtuais.
+type Ring struct {
+	mu       sync.RWMutex
+	replicas int               // nós virtuais por servidor físico
+	keys     []uint32          // hashes dos nós virtuais, ordenados
+	hashMap  map[uint32]string // hash do nó virtual -> servidor físico
+}
+
+func New(replicas int) *Ring {
+	if replicas <= 0 {
+		replicas = 100
+	}
+	return &Ring{replicas: replicas, hashMap: make(map[uint32]string)}
+}
+
+func hashKey(key string) uint32 {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(key))
+	return h.Sum32()
+}
+
+// Add insere um servidor físico com suas réplicas no anel.
+func (r *Ring) Add(server string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i := 0; i < r.replicas; i++ {
+		h := hashKey(server + "-" + strconv.Itoa(i))
+		r.keys = append(r.keys, h)
+		r.hashMap[h] = server
+	}
+	sort.Slice(r.keys, func(i, j int) bool { return r.keys[i] < r.keys[j] })
+}
+
+// Remove tira um servidor físico (e todas as suas réplicas) do anel.
+func (r *Ring) Remove(server string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	keys := r.keys[:0]
+	for _, h := range r.keys {
+		if r.hashMap[h] != server {
+			keys = append(keys, h)
+		} else {
+			delete(r.hashMap, h)
+		}
+	}
+	r.keys = keys
+}
+
+// Get devolve o servidor responsável por uma chave.
+// O anel é circular: se o hash passar do último nó, volta ao primeiro.
+func (r *Ring) Get(key string) (string, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if len(r.keys) == 0 {
+		return "", fmt.Errorf("anel vazio: nenhum servidor")
+	}
+	h := hashKey(key)
+	// Primeiro nó virtual com hash >= h; se não houver, o índice 0.
+	idx := sort.Search(len(r.keys), func(i int) bool { return r.keys[i] >= h })
+	if idx == len(r.keys) {
+		idx = 0
+	}
+	return r.hashMap[r.keys[idx]], nil
+}
+```
+
+### Vendo o anel trabalhar
+
+```go
+package ring
+
+import (
+	"fmt"
+	"testing"
+)
+
+// Rode com: go test -run TestRingDistribution -v
+// (este teste vive no mesmo pacote do anel acima)
+func TestRingDistribution(t *testing.T) {
+	r := New(200)
+	for _, s := range []string{"cache-a", "cache-b", "cache-c"} {
+		r.Add(s)
+	}
+
+	// Distribuição: 10.000 chaves entre 3 servidores.
+	count := map[string]int{}
+	before := make(map[string]string, 10000)
+	for i := 0; i < 10000; i++ {
+		key := fmt.Sprintf("usuario:%d", i)
+		s, _ := r.Get(key)
+		before[key] = s
+		count[s]++
+	}
+	fmt.Println("Antes:", count) // algo como cache-a: 3.025, cache-b: 2.992, cache-c: 3.983
+
+	// Um servidor cai. Quantas chaves mudam de dono?
+	r.Remove("cache-b")
+	moved := 0
+	for i := 0; i < 10000; i++ {
+		key := fmt.Sprintf("usuario:%d", i)
+		s, _ := r.Get(key)
+		if s != before[key] {
+			moved++
+		}
+	}
+	fmt.Printf("Depois: %d de 10000 chaves mudaram de dono (~1/3, as de cache-b)\n", moved)
+}
+```
+
+Note o detalhe: quando `cache-b` sai, nenhuma chave continua apontando para ele — as chaves dele passam para o próximo servidor no sentido horário. Com o hash de módulo, a mesma remoção moveria quase 100% das chaves.
+
+## Quem usa — e como cada um adaptou
+
+- **[Amazon Dynamo](https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf)** (2007): o paper que popularizou o consistent hashing. Cada nó físico é responsável por vários intervalos do anel (nós virtuais), o que permite mover carga entre máquinas heterogêneas e adicionar capacidade sem downtime.
+- **[Cassandra](https://cassandra.apache.org/doc/stable/cassandra/architecture/dynamo.html)**: herdou o anel do Dynamo. Cada nó é dono de um *token range*; a partir da versão 1.2, os nós virtuais (*vnodes*) dividem cada servidor em 256 tokens, melhorando o balanceamento e agilizando a entrada de novos nós.
+- **[Akamai](https://www.akamai.com/blog)**: usa consistent hashing para decidir qual edge server responde por cada conteúdo, de forma que o mesmo conteúdo tenda a ir para o mesmo servidor — e o cache quente sobreviva a mudanças na frota.
+- **[Memcached / clientes de cache]**: vários clientes (como o `ketama`, do libmemcached) implementam consistent hashing do lado do cliente, sem nenhum servidor central decidindo o roteamento.
+- **[Riak e Voldemort]**: bancos chave-valor inspirados no Dynamo que usam o mesmo anel com nós virtuais e replicação entre os próximos `N` nós no sentido horário.
+
+## Variações e alternativas: quando usar cada uma
+
+| Abordagem | Chaves que mudam ao adicionar um nó | Coordenação | Ponto fraco |
+|---|---|---|---|
+| **Consistent hashing** | ~`1/N` | Nenhuma (o anel é conhecido por todos) | Hot keys; balanceamento imperfeito sem nós virtuais |
+| **Hash com módulo** (`hash % N`) | Quase todas | Nenhuma | Inutilizável com frota que muda |
+| **Jump Consistent Hash (Google)** | ~`1/N` | Nenhuma | Não suporta remover um nó arbitrário do meio nem pesos diferentes |
+| **Rendezvous hashing (HRW)** | ~`1/N` | Nenhuma | `O(N)` por lookup — caro com muitos nós |
+| **Maglev (Google)** | ~`1/N` | Tabela compartilhada | Precisa distribuir a tabela de lookup para todos |
+| **Range partitioning** | Só o intervalo dividido | Coordenação do mapa de intervalos | Hot ranges; rebalanceamento manual |
+
+Se a frota muda com frequência e cada cliente precisa decidir sozinho onde a chave mora, o consistent hashing é a escolha padrão. Se o número de nós é fixo e pequeno, o módulo basta. Se você precisa de balanceamento quase perfeito com poucos nós, o *rendezvous hashing* vale o custo `O(N)`.
+
+## Armadilhas comuns
+
+1. **Poucos nós virtuais:** com 1 réplica por servidor, a distribuição é uma loteria — um servidor pode ficar com 50% das chaves. Use 100 a 200 réplicas por servidor (o Cassandra usava 256 por padrão; nas versões 4.0+, o padrão é 16) e meça a distribuição real.
+2. **Hot keys:** o anel distribui *chaves*, não *tráfego*. Se uma única chave recebe 90% das leituras, nenhum anel resolve — precisa de replicação da chave quente ou de cache local.
+3. **Função de hash fraca:** hashes com má distribuição (ou com colisões entre nomes de servidores) concentram nós virtuais num trecho do anel. Prefira uma função com boa avalancha, como FNV-1a, xxHash ou MurmurHash — nunca o hash padrão de strings da linguagem sem verificar a distribuição.
+4. **Replicação esquecida:** o anel diz onde está a cópia primária; a durabilidade vem de replicar para os próximos `N-1` nós no sentido horário. Sem isso, a queda de um servidor é perda de dados, não só remanejamento.
+5. **Remoção sem drenagem:** tirar um servidor do anel redireciona o tráfego na hora, mas os dados dele ainda precisam ser copiados para os novos donos. Remova do anel, transfira os dados e só então desligue a máquina.
+6. **Anel desatualizado entre clientes:** se dois clientes veem versões diferentes do anel, a mesma chave pode ir para dois servidores. Versione a lista de membros (ou use um serviço de descoberta) e aceite uma janela curta de divergência — ou garanta que a escrita vá para o dono certo com um redirect.
+7. **Pesos ignorados:** servidores heterogêneos com o mesmo número de réplicas dividem a carga igualmente — e o menor afunda primeiro. Dê mais nós virtuais aos servidores maiores, proporcionalmente à capacidade.
+8. **Olhar só a média:** a distribuição média pode parecer boa enquanto um único servidor está com o dobro da carga. Monitore o nó mais carregado, não a média do cluster.
+
+## Conclusão
+
+O consistent hashing resolve um problema que todo sistema distribuído encontra quando começa a crescer: **mudar a frota sem invalidar o mundo**. A receita cabe numa frase — *servidores e chaves no mesmo anel, cada chave pertence ao primeiro servidor no sentido horário* — e o resto é disciplina: nós virtuais em número suficiente, uma boa função de hash, replicação para os vizinhos do anel e drenagem antes de desligar um nó.
+
+Se você está desenhando um cache, um banco chave-valor ou qualquer sistema em que a frota muda, comece pelo anel. É uma das poucas decisões que ficam mais baratas de acertar no dia zero do que de corrigir depois — e, como numa pista circular, ninguém precisa recomeçar a corrida quando um corredor sai dela.
+
+## Referências
+
+- [Dynamo: Amazon's Highly Available Key-value Store (SOSP 2007)](https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf)
+- [Cassandra Architecture — Dynamo heritage and vnodes](https://cassandra.apache.org/doc/stable/cassandra/architecture/dynamo.html)
+- [Consistent Hashing — Wikipedia](https://en.wikipedia.org/wiki/Consistent_hashing)
+- [Jump Consistent Hash — Google Research](https://arxiv.org/abs/1406.2294)
+- [Web Caching with Consistent Hashing (Karger et al., 1997)](https://www.cs.princeton.edu/courses/archive/fall09/cos518/papers/chash.pdf)
+- [Maglev: A Fast and Reliable Software Network Load Balancer (NSDI 2016)](https://research.google/pubs/maglev-a-fast-and-reliable-software-network-load-balancer/)
