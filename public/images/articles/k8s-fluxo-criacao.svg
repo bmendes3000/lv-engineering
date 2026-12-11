@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" role="img" aria-label="Fluxo de criação de um Pod no Kubernetes">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#2E2A4A"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="300" fill="#F7F5FC"/>
+  <text x="30" y="38" font-family="system-ui, sans-serif" font-size="20" font-weight="700" fill="#2E2A4A">Do pedido ao Pod</text>
+  <text x="30" y="62" font-family="system-ui, sans-serif" font-size="14" fill="#6B6588">Você descreve o estado desejado; o cluster faz o resto.</text>
+
+  <!-- step 1 -->
+  <g>
+    <circle cx="50" cy="84" r="7" fill="#F6D9A8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="94" cy="84" r="7" fill="#F6D9A8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="138" cy="84" r="7" fill="#F6D9A8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <rect x="20" y="90" width="148" height="110" rx="10" fill="#F6D9A8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="40" cy="112" r="13" fill="#2E2A4A"/><text x="40" y="117" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#FFFFFF">1</text>
+    <text x="60" y="117" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#2E2A4A">Você</text>
+    <text x="34" y="148" font-family="system-ui, sans-serif" font-size="12" fill="#2E2A4A">kubectl apply</text>
+    <text x="34" y="168" font-family="system-ui, sans-serif" font-size="12" fill="#2E2A4A">entrega o manual</text>
+  </g>
+  <line x1="168" y1="145" x2="184" y2="145" stroke="#2E2A4A" stroke-width="2" marker-end="url(#arrow)"/>
+  <!-- step 2 -->
+  <g>
+    <circle cx="218" cy="84" r="7" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="262" cy="84" r="7" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="306" cy="84" r="7" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <rect x="188" y="90" width="148" height="110" rx="10" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="208" cy="112" r="13" fill="#2E2A4A"/><text x="208" y="117" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#FFFFFF">2</text>
+    <text x="228" y="117" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#2E2A4A">API Server</text>
+    <text x="202" y="148" font-family="system-ui, sans-serif" font-size="12" fill="#2E2A4A">valida o pedido</text>
+    <text x="202" y="168" font-family="system-ui, sans-serif" font-size="12" fill="#2E2A4A">o porteiro</text>
+  </g>
+  <line x1="336" y1="145" x2="352" y2="145" stroke="#2E2A4A" stroke-width="2" marker-end="url(#arrow)"/>
+  <!-- step 3 -->
+  <g>
+    <circle cx="386" cy="84" r="7" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="430" cy="84" r="7" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="474" cy="84" r="7" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <rect x="356" y="90" width="148" height="110" rx="10" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="376" cy="112" r="13" fill="#2E2A4A"/><text x="376" y="117" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#FFFFFF">3</text>
+    <text x="396" y="117" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#2E2A4A">etcd</text>
+    <text x="370" y="148" font-family="system-ui, sans-serif" font-size="12" fill="#2E2A4A">anota o desejo</text>
+    <text x="370" y="168" font-family="system-ui, sans-serif" font-size="12" fill="#2E2A4A">o caderninho</text>
+  </g>
+  <line x1="504" y1="145" x2="520" y2="145" stroke="#2E2A4A" stroke-width="2" marker-end="url(#arrow)"/>
+  <!-- step 4 -->
+  <g>
+    <circle cx="554" cy="84" r="7" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="598" cy="84" r="7" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="642" cy="84" r="7" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <rect x="524" y="90" width="148" height="110" rx="10" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="544" cy="112" r="13" fill="#2E2A4A"/><text x="544" y="117" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#FFFFFF">4</text>
+    <text x="564" y="117" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#2E2A4A">Controller</text>
+    <text x="538" y="148" font-family="system-ui, sans-serif" font-size="12" fill="#2E2A4A">cria os Pods</text>
+    <text x="538" y="168" font-family="system-ui, sans-serif" font-size="12" fill="#2E2A4A">os fiscais</text>
+  </g>
+  <line x1="672" y1="145" x2="688" y2="145" stroke="#2E2A4A" stroke-width="2" marker-end="url(#arrow)"/>
+  <!-- step 5 -->
+  <g>
+    <circle cx="722" cy="84" r="7" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="766" cy="84" r="7" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="810" cy="84" r="7" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <rect x="692" y="90" width="148" height="110" rx="10" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="712" cy="112" r="13" fill="#2E2A4A"/><text x="712" y="117" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#FFFFFF">5</text>
+    <text x="732" y="117" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#2E2A4A">Scheduler</text>
+    <text x="706" y="148" font-family="system-ui, sans-serif" font-size="12" fill="#2E2A4A">escolhe o nó</text>
+    <text x="706" y="168" font-family="system-ui, sans-serif" font-size="12" fill="#2E2A4A">a melhor mesa</text>
+  </g>
+  <line x1="840" y1="145" x2="856" y2="145" stroke="#2E2A4A" stroke-width="2" marker-end="url(#arrow)"/>
+  <!-- step 6 -->
+  <g>
+    <circle cx="890" cy="84" r="7" fill="#DCE9F7" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="934" cy="84" r="7" fill="#DCE9F7" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="978" cy="84" r="7" fill="#DCE9F7" stroke="#2E2A4A" stroke-width="1.5"/>
+    <rect x="860" y="90" width="148" height="110" rx="10" fill="#DCE9F7" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="880" cy="112" r="13" fill="#2E2A4A"/><text x="880" y="117" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#FFFFFF">6</text>
+    <text x="900" y="117" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#2E2A4A">kubelet</text>
+    <text x="874" y="148" font-family="system-ui, sans-serif" font-size="12" fill="#2E2A4A">monta o Pod</text>
+    <text x="874" y="168" font-family="system-ui, sans-serif" font-size="12" fill="#2E2A4A">o montador</text>
+  </g>
+  <line x1="1008" y1="145" x2="1024" y2="145" stroke="#2E2A4A" stroke-width="2" marker-end="url(#arrow)"/>
+  <!-- step 7 -->
+  <g>
+    <circle cx="1058" cy="84" r="7" fill="#D3EDD8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="1102" cy="84" r="7" fill="#D3EDD8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="1146" cy="84" r="7" fill="#D3EDD8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <rect x="1028" y="90" width="148" height="110" rx="10" fill="#D3EDD8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="1048" cy="112" r="13" fill="#2E2A4A"/><text x="1048" y="117" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#FFFFFF">7</text>
+    <text x="1068" y="117" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#2E2A4A">Pod</text>
+    <text x="1042" y="148" font-family="system-ui, sans-serif" font-size="12" fill="#2E2A4A">rodando</text>
+    <text x="1042" y="168" font-family="system-ui, sans-serif" font-size="12" fill="#2E2A4A">a peça pronta</text>
+  </g>
+
+  <text x="30" y="252" font-family="system-ui, sans-serif" font-size="14" font-style="italic" fill="#6B6588">Tudo passa pelo API Server — nenhum componente fala direto com outro.</text>
+</svg>
