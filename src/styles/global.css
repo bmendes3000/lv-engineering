@@ -88,3 +88,9 @@ body{color:var(--ink);background:var(--paper)}
 :root.dark .category-hero-art{background:var(--surface)}
 :root.dark .category-art-label{background:var(--surface);color:var(--muted)}
 :root.dark .category-hero:before{border-color:#9a83d522;box-shadow:0 0 0 42px #9a83d20b,0 0 0 90px #9a83d208}
+
+/* Capa expandida dentro do artigo */
+.article-header{padding-block:36px 0;border-bottom:0}
+.article-cover{margin:32px 0 8px}
+.article-cover img{display:block;width:100%;height:auto;border-radius:20px;box-shadow:0 22px 60px #4d3d7a26;border:1px solid var(--line)}
+.article-body{border-top:1px solid var(--line);margin-top:28px}
