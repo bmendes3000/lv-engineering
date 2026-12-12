@@ -7,14 +7,18 @@ difficulty: "intermediate"
 lang: "pt"
 pubDate: 2026-12-10
 readingTime: 10
-cover: "/images/articles/snowflake.svg"
+cover: "/images/articles/snowflake.jpg"
 featured: false
 translationKey: "snowflake-ids"
 ---
 
-## Um treino guiado, não um manual seco
+## Nenhum floco é igual ao outro
 
-Pense neste artigo como um treino com um coach ao lado: primeiro a gente entende o jogo, depois aquece com o básico e só então entra nas jogadas avançadas. E a metáfora já vem no nome: nenhum floco de neve é igual a outro — e nenhum ID Snowflake também. A capa lá em cima é o floco; descendo, cada seção é um passo da implementação, do problema até o código rodando em produção.
+Olha a cara da Vivi na capa: um floco de neve enorme pousou bem na luva dela, e ela está olhando para ele como se fosse um tesouro. Do lado, a Lucy joga neve para o alto, rindo. A Vivi jura que já pegou um floco igualzinho a esse. A Lucy sabe que não pegou: na natureza, nenhum floco de neve é igual ao outro. Cada um nasce com uma forma só dele, sem ninguém coordenando a fábrica de flocos.
+
+Agora imagina precisar dessa mesma mágica dentro de um sistema: dez, cem, mil servidores gerando IDs ao mesmo tempo — para pedidos, mensagens, fotos — sem nenhum deles repetir o número do outro, e sem um "chefe" central distribuindo senhas. É para isso que serve o Snowflake, o esquema de IDs criado pelo Twitter e adotado por Discord, Instagram e meio mundo.
+
+Cada ID Snowflake é um número de 64 bits que carrega três coisas: quando nasceu, quem o gerou e um contadorzinho para desempatar. Neste artigo a gente implementa um do zero, em Go, e mede o que ele aguenta.
 
 ## O problema: um contador não sobrevive a vários servidores
 
