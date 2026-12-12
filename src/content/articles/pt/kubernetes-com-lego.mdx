@@ -1,0 +1,181 @@
+---
+title: "Kubernetes com Lego: montando o cluster peça por peça"
+description: "Control plane, workers, pods e a comunicação de ponta a ponta explicados como uma criança montando Lego — o primeiro mergulho no Kubernetes."
+category: "kubernetes"
+tags: ["Kubernetes", "Lego", "Pods", "Control Plane", "Iniciantes"]
+difficulty: "beginner"
+lang: "pt"
+pubDate: 2026-12-10
+readingTime: 10
+cover: "/images/articles/kubernetes-lego.jpg"
+featured: false
+translationKey: "kubernetes-com-lego"
+---
+
+## Pisando na piscina
+
+Todo mundo já ouviu falar de Kubernetes, mas pouca gente explica o que ele faz de um jeito que dê para visualizar. Então vamos fazer diferente: imagine a Sakura sentada no chão, com uma caixa de Lego na frente. Ela quer montar uma cidadezinha inteira — e quer que a cidade continue de pé mesmo se alguém esbarrar na construção, mesmo se uma peça quebrar, mesmo enquanto ela troca uma peça velha por uma nova.
+
+Kubernetes é exatamente isso: um jeito de montar a sua aplicação com pecinhas, e um "chefe da obra" que fica o tempo todo conferindo se a montagem está igual ao manual — e consertando sozinho quando não está.
+
+Este é o artigo para pisar na piscina: o primeiro contato, sem pressa, peça por peça. No final, você vai saber onde cada coisa mora dentro do cluster e como uma requisição viaja de ponta a ponta até chegar num pod.
+
+## O que é o Kubernetes, em uma frase
+
+Kubernetes é um **orquestrador de containers**: você descreve como quer que a sua aplicação fique (quantas cópias, qual imagem, em qual porta) e ele se vira para deixar daquele jeito — e para manter daquele jeito.
+
+A palavra mágica aqui é **estado desejado**. Você não diz ao Kubernetes *como* fazer; você diz *como quer que fique*. É como entregar o manual do Lego para alguém e dizer "quero a cidade pronta assim". Quem lê o manual, separa as peças e confere o resultado é o cluster.
+
+## As peças do Lego
+
+Antes de montar, vamos nomear as peças. Cada peça de Lego tem um equivalente no Kubernetes:
+
+| Peça de Lego | No Kubernetes | O que é |
+|---|---|---|
+| O conjunto de placas | **Cluster** | O conjunto de todas as máquinas que formam o seu Kubernetes |
+| O mestre de obras | **Control Plane** | O "cérebro": decide, anota e fiscaliza tudo |
+| As placas de montagem | **Worker Nodes** | As máquinas onde a aplicação realmente roda |
+| Um conjuntinho montado | **Pod** | A menor unidade: um ou mais containers que vivem juntos |
+| Um tijolinho | **Container** | A sua aplicação (ou parte dela) empacotada com tudo o que precisa |
+| O manual de instruções | **Manifesto YAML** | O arquivo que descreve o estado desejado |
+| O endereço da casinha | **Service** | Um endereço fixo que sempre aponta para os pods certos |
+
+Guarde essa tabela. Todo o resto do artigo é só ligar essas peças.
+
+## O Control Plane: o mestre de obras
+
+O Control Plane é onde moram as decisões. Ninguém "mora" nele — nenhum pod da sua aplicação roda ali. Ele só pensa, anota e manda. São quatro personagens principais:
+
+**API Server — 🚪 o porteiro.** Tudo no Kubernetes passa por ele. É ele quem recebe o seu `kubectl apply`, valida se o pedido faz sentido ("essa imagem existe? esse nome já está em uso?") e só depois anota. Nenhum componente fala direto com outro: todos falam com o API Server. Se o porteiro não deixar entrar, não entra.
+
+**etcd — 📒 o caderninho.** É um banco de dados chave-valor onde fica anotado o estado de tudo: quantos pods você quer, quais estão rodando, em qual nó cada um está. O etcd é o único que guarda a "verdade" do cluster. Se o Control Plane inteiro reiniciar, ele lê o caderninho e lembra de tudo. (E ele é teimoso: usa o algoritmo Raft para que várias cópias do caderninho concordem entre si.)
+
+**Scheduler — 🎯 quem escolhe a placa.** Quando nasce um pod novo sem lugar definido, o Scheduler olha todas as placas de montagem (os nós) e decide onde ele vai: tem CPU e memória livres? Tem alguma regra dizendo que esse pod não pode ficar junto daquele outro? Ele escolhe o melhor lugar e anota a decisão no caderninho.
+
+**Controller Manager — 🕵️ os fiscais.** São vários controladores em loop infinito, cada um com uma pergunta: "o número de pods rodando é igual ao número que o manual pede?" Se um pod morre, o controlador percebe a diferença e pede um novo. É ele quem garante que a cidade continue de pé mesmo quando uma peça cai do modelo.
+
+## Os Worker Nodes: as placas de montagem
+
+Se o Control Plane é o cérebro, os Worker Nodes são as mãos. Cada nó é uma máquina (virtual ou física) com três ajudantes:
+
+**kubelet — 🔨 o montador de cada placa.** É o agente que mora em cada nó. Ele fica ouvindo o API Server ("ei, tem um pod novo para você montar aqui") e garante que os containers daquele pod estejam rodando. Se um container cai, o kubelet tenta levantar de novo. Ele também conta para o API Server como está a saúde do nó.
+
+**kube-proxy — 📬 o carteiro.** Ele cuida da parte de rede do nó: mantém as regras que dizem "quem bater neste endereço do Service vai parar naquele pod". Quando um pod muda de lugar, é o kube-proxy que atualiza o caminho para que ninguém se perca.
+
+**Container runtime — 🤲 as mãos que encaixam.** É quem realmente executa o container (geralmente o containerd). O kubelet fala com ele por uma interface chamada CRI: "sobe esse container", "desce aquele".
+
+## Fluxo 1: do pedido ao Pod
+
+Agora vamos ver a jornada completa de um pedido. Você escreve o manual (um YAML) e roda `kubectl apply -f deployment.yaml`. O que acontece, passo a passo:
+
+![Fluxo de criação de um Pod: do kubectl ao Pod rodando](/lv-engineering/images/articles/k8s-fluxo-criacao.svg)
+
+1. **Você entrega o manual ao porteiro.** O `kubectl` manda o YAML para o API Server.
+2. **O porteiro valida e anota.** O API Server confere o pedido e grava o estado desejado no etcd: "quero 3 cópias dessa aplicação".
+3. **O fiscal percebe o trabalho.** O Controller Manager vê que o desejado (3 pods) é diferente do atual (0 pods) e cria os objetos Pod — ainda sem nó definido.
+4. **O Scheduler escolhe a placa.** Ele olha os nós, escolhe o melhor para cada pod e anota: "esse pod vai para o nó 2".
+5. **O montador entra em ação.** O kubelet do nó 2 vê que tem um pod para ele, pede ao runtime para baixar a imagem e subir os containers.
+6. **O pod nasce e avisa.** O kubelet conta ao API Server que o pod está rodando, e o API Server anota no etcd. Pronto: a pecinha está encaixada.
+
+Repare no detalhe mais importante: ninguém mandou o kubelet fazer nada diretamente. Você só disse *o que* queria. O resto foi o cluster conversando com ele mesmo, sempre passando pelo API Server.
+
+## Comunicação de ponta a ponta
+
+Montar o pod é metade da história. A outra metade é: como alguém de fora chega até ele? E como um pod fala com o outro? Vamos seguir uma requisição de verdade, de ponta a ponta:
+
+![Fluxo de tráfego: do usuário até o Pod](/lv-engineering/images/articles/k8s-fluxo-trafego.svg)
+
+1. **O usuário bate na porta.** A requisição chega ao cluster, geralmente por um **Ingress** (que entende HTTP e roteia por domínio e caminho) ou por um LoadBalancer.
+2. **O Service é o endereço fixo.** O pod tem um IP que muda toda vez que ele é recriado — seria impossível decorar. O **Service** resolve isso: ele tem um IP virtual estável e uma lista atualizada de quais pods estão por trás dele.
+3. **O carteiro entrega.** O **kube-proxy**, em cada nó, mantém as regras de rede que levam do IP do Service até um dos pods. É ele quem faz o balanceamento: cada requisição pode cair num pod diferente.
+4. **O pod responde.** O container recebe a requisição na porta dele e devolve a resposta pelo mesmo caminho.
+
+E tem mais duas peças que fazem essa conversa funcionar:
+
+**CoreDNS — 📞 a lista telefônica.** Dentro do cluster, os pods não precisam decorar IPs: eles chamam pelo nome. `meu-banco-de-dados` vira um endereço automaticamente, porque o CoreDNS resolve o nome do Service. O nome completo é `meu-servico.meu-namespace.svc.cluster.local`, mas dentro do mesmo namespace basta o nome curto.
+
+**Pod com pod — 🛏️ ligação direta.** Cada pod ganha um IP próprio e todos os pods se enxergam numa rede plana, sem NAT entre eles (quem garante isso é o CNI, o plugin de rede do cluster). E os containers dentro do mesmo pod são ainda mais próximos: eles compartilham o mesmo IP e conversam por `localhost`, como dois irmãos dividindo o mesmo quarto.
+
+## Scaling: quando a placa lota
+
+A cidade cresceu e a placa ficou pequena? O Kubernetes escala sozinho, em duas direções:
+
+**Horizontal Pod Autoscaler (HPA) — 🙋 chamar reforço.** Você define uma regra, por exemplo: "se o uso de CPU passar de 70%, adicione mais cópias". O HPA fica olhando as métricas (que chegam pelo Metrics Server) e, quando o limite estoura, aumenta o número de réplicas do Deployment. Quando a festa acaba, ele reduz de volta. É o equivalente a chamar mais amigas para montar Lego quando a caixa é grande demais para uma pessoa só.
+
+**ReplicaSet — ⚖️ manter o número certo.** Por trás de todo Deployment existe um ReplicaSet, e o trabalho dele é simples e obsessivo: garantir que o número de pods rodando seja sempre igual ao desejado. Caiu um pod? Ele pede outro. Sobrou um? Ele tira um. O HPA muda o número desejado; o ReplicaSet faz acontecer.
+
+## Atualizar sem derrubar ninguém
+
+Chegou a hora de trocar a versão da aplicação. O medo de todo mundo é o mesmo: "e se a atualização derrubar tudo?" É aqui que entra o **rolling update**, o jeito do Kubernetes trocar as peças sem desmontar a cidade:
+
+![Rolling update: trocando os Pods um de cada vez](/lv-engineering/images/articles/k8s-rolling-update.svg)
+
+O Deployment não apaga tudo e começa do zero. Ele faz assim:
+
+1. Cria um ReplicaSet novo, com a versão nova, e sobe **um pod novo**.
+2. Espera o pod novo ficar **Ready** — e só aí remove **um pod velho**.
+3. Repete, um por um, até não restar nenhum pod velho.
+
+Duas configurações controlam o ritmo dessa dança:
+
+- **`maxUnavailable: 0`** — "nunca fique com menos pods do que o desejado". Com zero indisponíveis, o cluster só remove um pod velho depois que o novo já está pronto. A cidade nunca fica com menos casinhas do que o manual pede.
+- **`maxSurge: 1`** — "pode ter no máximo 1 pod a mais durante a troca". É a folga temporária para o novo pod subir antes do velho sair.
+
+E quem decide se o pod novo "está pronto" é o **readiness probe**: um teste de saúde que o kubelet faz no container (uma requisição HTTP, por exemplo). Enquanto o pod não passa no teste, ele não recebe tráfego — o Service só aponta para pods Ready. Se a versão nova estiver quebrada, o rollout trava ali, com os pods velhos ainda atendendo, em vez de trocar tudo por algo que não funciona.
+
+## Para brincar em casa
+
+Teoria é bom, mas Lego foi feito para montar. Antes de começar, você precisa de três coisas instaladas:
+
+- **Um runtime de containers**: o [Docker Desktop](https://www.docker.com/products/docker-desktop/) (que também sobe um Kubernetes local nas configurações) ou o Docker Engine no Linux.
+- **Um cluster local**: o [minikube](https://minikube.sigs.k8s.io/docs/start/) (`minikube start`) ou o [kind](https://kind.sigs.k8s.io/) (`kind create cluster`). Qualquer um cria uma "cidade" de teste na sua máquina.
+- **O `kubectl`**, a ferramenta que conversa com o API Server. Confirme com `kubectl get nodes`: se a placa aparecer como `Ready`, você está pronto.
+
+Com o cluster no ar, este é um Deployment mínimo, com a estratégia que mantém ao menos um pod no ar:
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lv-demo
+spec:
+  replicas: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0  # nunca fique abaixo de 3 pods
+      maxSurge: 1        # no máximo 1 pod extra durante a troca
+  selector:
+    matchLabels:
+      app: lv-demo
+  template:
+    metadata:
+      labels:
+        app: lv-demo
+    spec:
+      containers:
+        - name: app
+          image: nginx:1.27
+          ports:
+            - containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            periodSeconds: 5
+```
+
+Aplique com `kubectl apply -f deployment.yaml` e acompanhe a dança com `kubectl get pods -w`. Depois, mude a imagem para `nginx:1.28`, aplique de novo e veja o rolling update acontecendo pod por pod.
+
+Repare que até o `kubectl` não fala com os nós diretamente: ele conversa com o **API Server**, como todo mundo no cluster. O porteiro atende todo mundo.
+
+## Recapitulando
+
+A cidade de Lego está pronta, e agora você sabe onde cada peça mora:
+
+- Você descreve o **estado desejado** num YAML e entrega ao **API Server**.
+- O **etcd** anota tudo, o **Scheduler** escolhe a placa e o **kubelet** monta a peça.
+- O **Service** dá um endereço fixo, o **kube-proxy** entrega o tráfego e o **CoreDNS** resolve os nomes.
+- O **HPA** chama reforço quando lota e o **rolling update** troca as peças uma a uma, sem derrubar a cidade.
+
+No próximo artigo, a gente sai da piscina e mergulha no ecossistema: CNI, Ingress, observabilidade e as peças que transformam um cluster num plataforma de verdade.
