@@ -15,7 +15,6 @@
     "@astrojs/mdx": "^4.3.0",
     "@astrojs/sitemap": "^3.4.0",
     "astro": "^5.7.0",
-    "mermaid": "^11.4.0",
     "@astrojs/rss": "^4.0.0"
   },
   "devDependencies": {
