@@ -12,11 +12,13 @@ featured: false
 translationKey: "bloom-filter"
 ---
 
-## Um treino guiado, não um manual seco
+## Existe ou não existe?
 
-Pense neste artigo como um treino com um coach ao lado: primeiro a gente entende o jogo, depois aquece com o básico e só então entra nas jogadas avançadas. E a metáfora já vem na capa: a Sakura está na frente de um quadro, com cara de dúvida, olhando um super-herói e uma princesa desenhados em giz — *existe ou não existe?*
+A pergunta já está escrita no quadro da capa, com ponto de interrogação e tudo: *existe ou não existe?* A Vivi, a irmãzinha, está parada na frente dele, mão no queixo, encarando o super-herói e a princesa desenhados em giz com aquela cara de quem está tentando lembrar de uma coisa.
 
-É exatamente a pergunta que um Bloom Filter responde. Não com certeza absoluta: com um **“com certeza não”** ou um **“talvez”**. E essa resposta meio incerta vale ouro, porque ela custa nanossegundos e poupa leituras no disco que custam milissegundos.
+O problema dela é o seguinte: para saber se aqueles desenhos já existem no caderno dela, ela teria que folhear o caderno inteiro, página por página. E quase sempre a resposta é "não existe" — ou seja, ela gastaria um tempão só para descobrir que não precisava ter procurado.
+
+O Bloom Filter é o truque para responder essa pergunta sem folhear nada. Ele não guarda os desenhos; guarda só umas marquinhas que os desenhos deixam. Com elas, ele responde em nanossegundos uma de duas coisas: **"com certeza não existe"** ou **"talvez exista"**. O "talvez" de vez em quando mente — é o falso positivo — mas o "não" nunca mente. E é esse "não" rápido e confiável que poupa leituras de disco caríssimas em bancos de dados de verdade.
 
 ## O problema: guardar tudo para responder “não existe” é caro
 
@@ -333,7 +335,7 @@ Se a pergunta é “existe?” e o custo do “não” é uma leitura de disco o
 
 O Bloom Filter resolve um problema que todo sistema com disco encontra quando cresce: **responder “não” sem pagar o preço da pergunta**. A receita cabe numa frase — *`k` hashes, um vetor de bits, “não” garantido e “talvez” barato* — e o resto é disciplina: dimensione para o pico, meça a taxa real de falsos positivos e nunca trate “talvez” como “sim”.
 
-Se você está desenhando um cache, um banco ou qualquer serviço em que a maioria das respostas é “não existe”, comece pelo filtro. É uma das poucas decisões que ficam mais baratas de acertar no dia zero do que de corrigir depois — e, como a Sakura descobriu no quadro, às vezes a melhor resposta é um “com certeza não” dito na hora certa.
+Se você está desenhando um cache, um banco ou qualquer serviço em que a maioria das respostas é “não existe”, comece pelo filtro. É uma das poucas decisões que ficam mais baratas de acertar no dia zero do que de corrigir depois — e, como a Vivi descobriu no quadro, às vezes a melhor resposta é um “com certeza não” dito na hora certa.
 
 ## Referências
 
