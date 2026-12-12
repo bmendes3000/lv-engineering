@@ -7,14 +7,20 @@ difficulty: "intermediate"
 lang: "pt"
 pubDate: 2026-12-10
 readingTime: 10
-cover: "/images/articles/architecture.svg"
+cover: "/images/articles/consistent-hashing.jpg"
 featured: false
 translationKey: "consistent-hashing"
 ---
 
-## Um treino guiado, não um manual seco
+## O anel de caixinhas de figurinhas
 
-Pense neste artigo como um treino com um coach ao lado: primeiro a gente entende o jogo, depois aquece com o básico e só então entra nas jogadas avançadas. E a metáfora já vem no nome: imagine um anel — como uma pista de corrida circular — onde servidores e chaves correm juntos. Cada chave pertence ao primeiro servidor que encontra no sentido horário. Quando um servidor entra ou sai da pista, só os vizinhos dele sentem a mudança. O resto do anel nem percebe.
+Olha a capa: a Lucy e a Vivi sentadas no chão da varanda, cercadas por caixinhas coloridas organizadas num grande círculo, com cartelas de figurinhas espalhadas por todo lado. A Vivi está segurando uma caixinha rosa nova, pronta para entrar na roda, e a Lucy aponta para o círculo com cara de quem teve uma ideia.
+
+A ideia é o jeito de organizar a coleção sem enlouquecer. Antes, a regra era dividir as figurinhas pelo número de caixas: dez caixas, cada figurinha ia para a caixa do resto da divisão. Funcionava — até chegar a caixinha nova da Vivi. Com onze caixas, a conta muda e quase nenhuma figurinha continua na caixa "certa": teriam que esvaziar tudo e redistribuir a coleção inteira.
+
+A saída da Lucy é o círculo da foto: em vez de numerar as caixas, elas ficam num anel, e cada figurinha pertence à primeira caixinha que aparece andando pelo anel. Entra uma caixa nova, só as figurinhas vizinhas dela trocam de lugar. O resto da coleção nem percebe.
+
+Troca figurinhas por chaves e caixinhas por servidores, e você tem o Consistent Hashing: a técnica que mantém um cache distribuído de pé quando um servidor entra ou sai, sem mover o mundo inteiro.
 
 ## O problema: o hash com módulo quebra quando o time muda
 
