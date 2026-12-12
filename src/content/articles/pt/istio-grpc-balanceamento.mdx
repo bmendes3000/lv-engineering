@@ -12,13 +12,17 @@ featured: false
 translationKey: "istio-grpc"
 ---
 
-## Um treino guiado, não um manual seco
+## Alô, alô... tá ouvindo?
 
-Pense neste artigo como um treino com um coach ao lado: primeiro a gente entende o jogo, depois aquece com o básico e só então entra nas jogadas avançadas. E a metáfora já vem na capa: a Sakura está falando num copinho de telefone de fio, e a amiguinha do outro lado escuta com cara de dúvida — a mensagem não chega direito.
+Na capa, as duas irmãs estão brincando de telefone de latinha, com o Fuji ao fundo. Repara nas latinhas: a da Lucy, a mais velha, tem o barquinho do Istio desenhado; a da Vivi, a irmãzinha, tem escrito "proxy". A Lucy fala sem parar de um lado do fio, e a Vivi escuta com a latinha grudada no ouvido e aquela cara de dúvida: a voz chega abafada, cortando, e ela não consegue responder direito.
 
-É exatamente o que acontece com o gRPC sem balanceamento: o fio é uma única conexão, a mensagem só chega a uma amiguinha — um pod — e ela estoura de tanto ouvir, enquanto as outras ficam ociosas do lado. A solução é ter vários fios, ou uma telefonista que entrega cada frase para uma amiguinha diferente. Essa telefonista é o Istio.
+E o pior é que é sempre a Vivi que ouve tudo. As outras crianças da rua, cada uma com sua latinha, ficam só olhando, sem receber uma ligação sequer.
 
-## O problema: o fio que só chega a uma amiguinha
+Troca as irmãs por serviços e você tem o retrato do gRPC sem balanceamento. O fio é uma única conexão HTTP/2; a Lucy é o gateway disparando pedidos; a Vivi é um pod recebendo **todos** eles, até estourar — enquanto os outros pods, idênticos e ociosos, não recebem nada.
+
+A saída é ter vários fios, ou uma telefonista esperta que entrega cada frase para uma criança diferente, uma de cada vez. Essa telefonista, no mundo dos microsserviços, é o Istio — e o "proxy" na latinha da Vivi é o ajudante dela do lado de quem recebe. É essa dupla que a gente vai montar neste artigo.
+
+## O problema: o fio que só chega à irmãzinha
 
 Imagine um serviço de saudações com três pods atrás de um Service do Kubernetes. Um cliente Go dispara 300 RPCs. Você esperaria 100 para cada pod — e receberia 300 num só. Não é bug do cliente nem do Kubernetes: é a física do HTTP/2.
 
