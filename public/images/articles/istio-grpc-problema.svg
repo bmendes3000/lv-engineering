@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" role="img" aria-label="O problema: gRPC sobre HTTP/2 manda todas as RPCs para um único pod">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#2E2A4A"/>
+    </marker>
+    <marker id="arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#B42318"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="560" fill="#F7F5FC"/>
+  <text x="30" y="38" font-family="system-ui, sans-serif" font-size="20" font-weight="700" fill="#2E2A4A">O problema: uma conexão, um pod</text>
+  <text x="30" y="62" font-family="system-ui, sans-serif" font-size="14" fill="#6B6588">O gRPC multiplexa centenas de RPCs numa única conexão HTTP/2 — e o balanceador só enxerga a conexão.</text>
+
+  <!-- cliente -->
+  <g>
+    <circle cx="90" cy="104" r="7" fill="#F6D9A8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="150" cy="104" r="7" fill="#F6D9A8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="210" cy="104" r="7" fill="#F6D9A8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <rect x="55" y="110" width="190" height="120" rx="10" fill="#F6D9A8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <text x="150" y="150" text-anchor="middle" font-family="system-ui, sans-serif" font-size="16" font-weight="700" fill="#2E2A4A">Cliente gRPC</text>
+    <text x="150" y="176" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#2E2A4A">dispara 300 RPCs</text>
+    <text x="150" y="196" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#2E2A4A">numa conexão só</text>
+  </g>
+  <line x1="245" y1="170" x2="272" y2="170" stroke="#2E2A4A" stroke-width="3" marker-end="url(#arrow)"/>
+  <text x="258" y="150" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#6B6588">1 TCP</text>
+
+  <!-- balanceador L4 -->
+  <g>
+    <circle cx="315" cy="104" r="7" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="375" cy="104" r="7" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="435" cy="104" r="7" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <rect x="280" y="110" width="200" height="120" rx="10" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <text x="380" y="150" text-anchor="middle" font-family="system-ui, sans-serif" font-size="16" font-weight="700" fill="#2E2A4A">kube-proxy / LB</text>
+    <text x="380" y="176" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#2E2A4A">balanceia por CONEXÃO</text>
+    <text x="380" y="196" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#2E2A4A">não por request</text>
+  </g>
+
+  <!-- seta grossa para o pod-a -->
+  <line x1="480" y1="170" x2="800" y2="145" stroke="#B42318" stroke-width="6" marker-end="url(#arrow-red)"/>
+  <text x="640" y="118" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#B42318">300 RPCs</text>
+  <!-- setas tracejadas para os pods ociosos -->
+  <line x1="480" y1="180" x2="800" y2="285" stroke="#9A94B0" stroke-width="2" stroke-dasharray="7 6" marker-end="url(#arrow)"/>
+  <text x="640" y="255" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" fill="#9A94B0">0 RPCs</text>
+  <line x1="480" y1="190" x2="800" y2="425" stroke="#9A94B0" stroke-width="2" stroke-dasharray="7 6" marker-end="url(#arrow)"/>
+  <text x="640" y="395" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" fill="#9A94B0">0 RPCs</text>
+
+  <!-- pod-a: sobrecarregado -->
+  <g>
+    <circle cx="860" cy="84" r="7" fill="#FBD5D5" stroke="#B42318" stroke-width="1.5"/>
+    <circle cx="920" cy="84" r="7" fill="#FBD5D5" stroke="#B42318" stroke-width="1.5"/>
+    <circle cx="980" cy="84" r="7" fill="#FBD5D5" stroke="#B42318" stroke-width="1.5"/>
+    <rect x="820" y="90" width="260" height="110" rx="10" fill="#FBD5D5" stroke="#B42318" stroke-width="2"/>
+    <text x="950" y="130" text-anchor="middle" font-family="system-ui, sans-serif" font-size="16" font-weight="700" fill="#B42318">pod-a</text>
+    <text x="950" y="156" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" fill="#B42318">300 RPCs — estourando</text>
+    <text x="950" y="176" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#B42318">CPU no teto, latência sobe</text>
+  </g>
+  <!-- pod-b: ocioso -->
+  <g>
+    <circle cx="860" cy="224" r="7" fill="#EDEBF2" stroke="#9A94B0" stroke-width="1.5"/>
+    <circle cx="920" cy="224" r="7" fill="#EDEBF2" stroke="#9A94B0" stroke-width="1.5"/>
+    <circle cx="980" cy="224" r="7" fill="#EDEBF2" stroke="#9A94B0" stroke-width="1.5"/>
+    <rect x="820" y="230" width="260" height="110" rx="10" fill="#EDEBF2" stroke="#9A94B0" stroke-width="1.5"/>
+    <text x="950" y="270" text-anchor="middle" font-family="system-ui, sans-serif" font-size="16" font-weight="700" fill="#6B6588">pod-b</text>
+    <text x="950" y="296" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" fill="#6B6588">0 RPCs — ocioso</text>
+    <text x="950" y="316" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#6B6588">capacidade desperdiçada</text>
+  </g>
+  <!-- pod-c: ocioso -->
+  <g>
+    <circle cx="860" cy="364" r="7" fill="#EDEBF2" stroke="#9A94B0" stroke-width="1.5"/>
+    <circle cx="920" cy="364" r="7" fill="#EDEBF2" stroke="#9A94B0" stroke-width="1.5"/>
+    <circle cx="980" cy="364" r="7" fill="#EDEBF2" stroke="#9A94B0" stroke-width="1.5"/>
+    <rect x="820" y="370" width="260" height="110" rx="10" fill="#EDEBF2" stroke="#9A94B0" stroke-width="1.5"/>
+    <text x="950" y="410" text-anchor="middle" font-family="system-ui, sans-serif" font-size="16" font-weight="700" fill="#6B6588">pod-c</text>
+    <text x="950" y="436" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" fill="#6B6588">0 RPCs — ocioso</text>
+    <text x="950" y="456" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#6B6588">capacidade desperdiçada</text>
+  </g>
+
+  <text x="600" y="530" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#B42318">O balanceador só vê 1 conexão — não enxerga as 300 RPCs dentro dela.</text>
+</svg>
