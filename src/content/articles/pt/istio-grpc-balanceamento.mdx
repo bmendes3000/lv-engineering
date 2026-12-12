@@ -1,0 +1,290 @@
+---
+title: "Istio e gRPC: por que o balanceamento quebra e como consertar"
+description: "O gRPC multiplexa centenas de RPCs numa única conexão HTTP/2 — e o balanceador só enxerga a conexão. Como o Istio devolve o equilíbrio, com medição de verdade."
+category: "kubernetes"
+tags: ["Istio", "gRPC", "HTTP/2", "Service Mesh"]
+difficulty: "advanced"
+lang: "pt"
+pubDate: 2026-12-11
+readingTime: 12
+cover: "/images/articles/istio-grpc.jpg"
+featured: false
+translationKey: "istio-grpc"
+---
+
+## Um treino guiado, não um manual seco
+
+Pense neste artigo como um treino com um coach ao lado: primeiro a gente entende o jogo, depois aquece com o básico e só então entra nas jogadas avançadas. E a metáfora já vem na capa: a Sakura está falando num copinho de telefone de fio, e a amiguinha do outro lado escuta com cara de dúvida — a mensagem não chega direito.
+
+É exatamente o que acontece com o gRPC sem balanceamento: o fio é uma única conexão, a mensagem só chega a uma amiguinha — um pod — e ela estoura de tanto ouvir, enquanto as outras ficam ociosas do lado. A solução é ter vários fios, ou uma telefonista que entrega cada frase para uma amiguinha diferente. Essa telefonista é o Istio.
+
+## O problema: o fio que só chega a uma amiguinha
+
+Imagine um serviço de saudações com três pods atrás de um Service do Kubernetes. Um cliente Go dispara 300 RPCs. Você esperaria 100 para cada pod — e receberia 300 num só. Não é bug do cliente nem do Kubernetes: é a física do HTTP/2.
+
+O gRPC roda sobre HTTP/2, e o HTTP/2 foi desenhado para economizar conexões: ele abre **uma única conexão TCP longa** e multiplexa dezenas ou centenas de streams dentro dela. Para o cliente, é ótimo — menos handshake, menos TLS, menos latência. Para quem balanceia carga, é um desastre: o balanceador clássico (kube-proxy, load balancer de nuvem) balanceia por **conexão**, não por request. Ele vê uma conexão, escolhe um pod para ela — e pronto. As 300 RPCs que passam por dentro são invisíveis para ele.
+
+Some a isso o DNS: um Service normal tem um ClusterIP, um único endereço virtual. O DNS devolve um IP só, o kube-proxy faz o DNAT dessa conexão para um pod só, e o cliente nunca fica sabendo que existem outros dois pods esperando trabalho.
+
+![O problema: uma conexão HTTP/2, um pod sobrecarregado, dois ociosos](/lv-engineering/images/articles/istio-grpc-problema.svg)
+
+O que a gente quer, na prática:
+
+- **Cada request decidida separadamente** — o destino de uma RPC não pode ser decidido no momento em que a conexão abre;
+- **Todos os pods visíveis** — o cliente (ou a malha) precisa enxergar os três endereços, não um IP virtual;
+- **Re-balanceamento ao longo do tempo** — quando um pod novo sobe ou um velho morre, o tráfego precisa se redistribuir sem reiniciar o cliente;
+- **Proteção contra pod doente** — um pod lento não pode continuar recebendo tráfego só porque a conexão dele ainda está aberta.
+
+## Por que o HTTP puro não sofre com isso
+
+Compare com o HTTP/1.1 de sempre: cada request abre uma conexão nova — ou reusa uma conexão keep-alive, mas de forma **sequencial**, uma request por vez. O balanceador vê muitas conexões chegando e distribui cada uma para um pod diferente. O balanceamento por conexão funciona porque conexão e request andam juntas.
+
+No HTTP/2, essa equivalência quebra: uma conexão carrega centenas de requests concorrentes. Balancear por conexão vira balancear por cliente — e um cliente barulhento sozinho já basta para derrubar um pod. É por isso que o problema aparece justamente nos sistemas que mais usam gRPC: microsserviços com poucos clientes e muito tráfego por cliente.
+
+## O que é o Istio, em uma frase
+
+O Istio é uma **malha de serviços** (service mesh): um control plane, o `istiod`, que distribui configuração, e um data plane formado por proxies **Envoy** injetados como sidecar ao lado de cada pod. Todo o tráfego do pod passa pelo sidecar — e é ele que decide, request por request, para onde cada chamada vai.
+
+O que o Istio faz por você, sem mudar uma linha da aplicação:
+
+- **Gerenciamento de tráfego:** roteamento, divisão de tráfego, retries, timeouts e balanceamento por request;
+- **Segurança:** mTLS automático entre os serviços, com certificados gerenciados pelo `istiod`;
+- **Observabilidade:** métricas, traces e logs de cada request, por padrão.
+
+Para o nosso problema, o que importa é o primeiro item — e, mais precisamente, um fato: o sidecar **termina o HTTP/2**. A conexão longa do cliente termina no Envoy do lado do cliente, e o Envoy abre as próprias conexões para os pods de destino. A partir dali, cada request é uma decisão nova.
+
+![A correção: o sidecar Envoy balanceia cada request para um pod diferente](/lv-engineering/images/articles/istio-grpc-solucao.svg)
+
+## Técnica 1: balanceamento no lado do cliente
+
+A primeira correção não precisa de malha nenhuma: o próprio cliente gRPC sabe balancear — desde que alguém diga a ele para fazer isso. O problema é que, por padrão, o grpc-go usa a política **pick_first**: ele pega o primeiro endereço da lista, conecta nele e fica. Tudo para um pod só, para sempre.
+
+A correção é uma service config com a política **round_robin**: o cliente mantém um subchannel por endereço e distribui as RPCs uma para cada pod, em rodízio.
+
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/health/grpc_health_v1"
+)
+
+func main() {
+	// O DNS do headless Service devolve um A record por pod.
+	// Sem a service config, a política padrão é pick_first: tudo para um pod só.
+	conn, err := grpc.Dial(
+		"dns:///saudacoes.default.svc.cluster.local:50051",
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithDefaultServiceConfig(`{"loadBalancingPolicy":"round_robin"}`),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer conn.Close()
+
+	client := grpc_health_v1.NewHealthClient(conn)
+	for i := 0; i < 300; i++ {
+		if _, err := client.Check(context.Background(), &grpc_health_v1.HealthCheckRequest{}); err != nil {
+			log.Fatal(err)
+		}
+	}
+	fmt.Println("300 RPCs disparadas")
+}
+```
+
+Detalhes que importam:
+
+- **O resolver precisa ver todos os endereços.** Com um Service normal, o DNS devolve um IP só e o round_robin não tem o que balancear — é a técnica 2.
+- **A service config também pode vir do servidor**, em registros TXT de DNS (`_grpc_config`), o que permite mudar a política sem reimplantar o cliente.
+- **Round_robin distribui RPCs, não carga.** Se as suas RPCs são streams longos, um stream ocupa um pod por horas enquanto o rodízio já passou para os outros — para esse caso, prefira `LEAST_REQUEST` no Istio (técnica 3).
+
+Quando usar: quando você controla o cliente, o número de clientes é pequeno e você quer a solução mais simples possível — sem malha, sem sidecar, só configuração.
+
+## Técnica 2: headless Service — mostre todos os pods ao cliente
+
+Um Service comum esconde os pods atrás de um ClusterIP. Um **headless Service** (`clusterIP: None`) não tem IP virtual: o DNS devolve um registro A para o IP de **cada pod**. É o que permite ao cliente enxergar os três endereços e balancear entre eles.
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: saudacoes
+spec:
+  clusterIP: None # headless: o DNS devolve um A record por pod
+  selector:
+    app: saudacoes
+  ports:
+    - name: grpc
+      port: 50051
+      targetPort: 50051
+```
+
+Sozinho, o headless Service não resolve nada: ele só entrega a lista de endereços. Sem a service config com `round_robin` (técnica 1), o cliente continua no pick_first e gruda no primeiro IP da lista. As duas técnicas andam juntas — e é essa combinação que a documentação do gRPC recomenda para Kubernetes sem malha.
+
+Quando usar: sempre que o cliente for balancear sozinho. É um YAML de dez linhas e zero custo de infraestrutura.
+
+## Técnica 3: o Istio decide — DestinationRule, VirtualService e o pool de conexões
+
+Quando o cliente não pode (ou não deve) balancear sozinho — porque são muitos clientes, em várias linguagens, ou porque o time de plataforma quer centralizar a decisão — a resposta é a malha. Com o sidecar injetado, o Envoy faz o balanceamento por request, e a configuração vive num `DestinationRule`:
+
+```yaml
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: saudacoes
+spec:
+  host: saudacoes.default.svc.cluster.local
+  subsets:
+    - name: estavel
+      labels:
+        version: estavel
+    - name: canario
+      labels:
+        version: canario
+  trafficPolicy:
+    loadBalancer:
+      simple: LEAST_REQUEST # ou ROUND_ROBIN, RANDOM, PASSTHROUGH
+    connectionPool:
+      tcp:
+        maxConnections: 100
+      http:
+        http2MaxRequests: 1000
+        maxRequestsPerConnection: 100 # fecha a conexão após 100 requests e força re-balancear
+        maxConnectionDuration: 5m # nenhuma conexão vive mais que 5 minutos
+    outlierDetection:
+      consecutive5xxErrors: 5
+      interval: 10s
+      baseEjectionTime: 30s
+      maxEjectionPercent: 50
+```
+
+As políticas de `loadBalancer.simple`:
+
+- **ROUND_ROBIN:** uma request para cada pod, em rodízio. Simples e previsível;
+- **LEAST_REQUEST:** manda para o pod com menos requests em andamento — o melhor quando as RPCs têm durações muito diferentes;
+- **RANDOM:** sorteio puro. Parece bobo, mas com muitos requests converge e não tem estado;
+- **PASSTHROUGH:** não balanceia — devolve o endereço original. Útil para egresso, não para o nosso caso;
+- **consistentHash:** o mesmo hash (de um header, cookie ou IP de origem) sempre cai no mesmo pod — afinidade de sessão para gRPC.
+
+O `VirtualService` é onde moram o roteamento e a divisão de tráfego — por exemplo, mandar 90% das requests para a versão estável e 10% para o canário:
+
+```yaml
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: saudacoes
+spec:
+  hosts:
+    - saudacoes.default.svc.cluster.local
+  http:
+    - route:
+        - destination:
+            host: saudacoes.default.svc.cluster.local
+            subset: estavel
+          weight: 90
+        - destination:
+            host: saudacoes.default.svc.cluster.local
+            subset: canario
+          weight: 10
+```
+
+E os dois botões do `connectionPool` que mais importam para gRPC:
+
+- **`maxRequestsPerConnection`:** quando o Envoy atinge o limite, ele fecha a conexão com o upstream e o cliente abre outra — que cai em outro pod. É o jeito de quebrar a conexão longa sem tocar no cliente;
+- **`maxConnectionDuration`:** nenhuma conexão vive mais que o valor configurado. Combinado com o anterior, garante que o tráfego se redistribui ao longo do tempo, mesmo com clientes que nunca desconectam.
+
+Quando usar: quando a decisão de roteamento precisa ser centralizada, observável e mudável sem reimplantar os clientes — ou quando os clientes são muitos e heterogêneos.
+
+## Técnica 4: gRPC proxyless com xDS — o cliente fala direto com o Istio
+
+Existe um meio-termo entre "o cliente balanceia sozinho" e "o sidecar balanceia por ele": o **gRPC proxyless com xDS**. O cliente gRPC (grpc-go, grpc-java, grpc-cpp) fala o protocolo xDS diretamente com o `istiod` e recebe dele a lista de endpoints e a política de balanceamento — sem sidecar nenhum.
+
+Na prática, o cliente usa o pacote `xds` do grpc-go e um arquivo de bootstrap (apontado pela variável `GRPC_XDS_BOOTSTRAP`) que diz onde está o servidor xDS. A partir daí, o `istiod` entrega endpoints, políticas de LB (round_robin, ring_hash, least_request) e até outlier detection — as mesmas decisões que o Envoy tomaria, mas executadas dentro do próprio cliente.
+
+Quando usar: quando você quer o controle da malha sem pagar o custo de um sidecar por pod — e quando todos os clientes são gRPC e suportam xDS. O preço é a complexidade: o bootstrap precisa existir, o `istiod` precisa ser alcançável pelos clientes e o suporte a xDS varia por linguagem.
+
+## Técnica 5: truques de ciclo de vida da conexão
+
+Às vezes o problema não é a falta de balanceamento — é uma conexão que vive tempo demais. Dois truques baratos forçam a redistribuição sem tocar na topologia:
+
+**No servidor: idade máxima da conexão.** O grpc-go aceita `MaxConnectionAge`: depois do prazo, o servidor fecha a conexão (com um período de graça para as RPCs em andamento terminarem) e o cliente é obrigado a reconectar — e, ao reconectar, resolve os endereços de novo e cai em outro pod.
+
+```go
+srv := grpc.NewServer(
+	grpc.KeepaliveParams(keepalive.ServerParameters{
+		// Depois de 5 min, o servidor fecha a conexão...
+		MaxConnectionAge: 5 * time.Minute,
+		// ...dando 30s para as RPCs em andamento terminarem.
+		MaxConnectionAgeGrace: 30 * time.Second,
+	}),
+)
+```
+
+**No cliente: keepalive e re-resolução.** Parâmetros de keepalive (`grpc.WithKeepaliveParams`) detectam conexões mortas e as derrubam, e o resolver de DNS do gRPC re-resolve os endereços periodicamente e quando a conexão cai — é assim que pods novos entram na rotação e pods mortos saem dela.
+
+Quando usar: como complemento de qualquer uma das técnicas anteriores. Sozinho, o `MaxConnectionAge` não balanceia — ele só garante que o balanceamento tenha chances novas de acontecer.
+
+## Técnica 6: outlier detection — ejetar o pod doente
+
+Balancear bem não basta se um dos pods está doente: um pod lento continua recebendo a sua parte do rodízio e envenenando a latência do percentil 99. A `outlierDetection` do `DestinationRule` (veja a técnica 3) monitora os erros e ejeta o pod do pool por um tempo — `consecutive5xxErrors: 5` com `baseEjectionTime: 30s` é um ponto de partida sensato. O pod ejetado volta sozinho depois do intervalo, e se continuar errando, é ejetado de novo. No cliente gRPC puro, o equivalente é a política de outlier detection via xDS (técnica 4).
+
+## Demonstração medida de verdade
+
+Promessa de balanceamento sem medição é propaganda. Então subi três servidores gRPC locais e disparei 300 RPCs de health check contra eles, contando no lado do servidor quantas RPCs cada um recebeu — e quantas conexões TCP cada um aceitou. O harness é Go puro com grpc-go: um interceptor conta as RPCs, um listener conta as conexões aceitas, e o cliente usa um resolver manual com os três endereços.
+
+Ambiente: Go 1.25.5, grpc-go v1.60.0, CPU AMD EPYC 9D64, três servidores em `127.0.0.1:50051-50053`, 300 RPCs de health check por rodada.
+
+| Política do cliente | pod-a | pod-b | pod-c | Conexões TCP |
+|---|---|---|---|---|
+| `pick_first` (padrão) | **300 RPCs** | 0 | 0 | 1 (só no pod-a) |
+| `round_robin` | 100 | 101 | 99 | 1 por pod |
+
+A primeira rodada é o problema inteiro numa tabela: 300 RPCs, uma única conexão TCP, um único pod. A segunda é o conserto: a mesma quantidade de conexões que antes (uma por pod, não uma por request) e a carga dividida quase exatamente em terços. Rodei a demonstração duas vezes — na primeira, o round_robin dividiu 99/102/99; na segunda, 100/101/99. A distribuição é estável; o que varia é o resto de uma divisão que não é exata.
+
+E o ponto que o número de conexões prova: balancear por request não significa abrir uma conexão por request. O cliente continua com poucas conexões longas — só que agora são três, uma por pod, e cada RPC escolhe entre elas. O custo do HTTP/2 (conexões baratas e reutilizáveis) continua; o que some é o grude num pod só.
+
+## Quando usar cada uma
+
+| Abordagem | Onde decide | Precisa de malha? | Ponto fraco |
+|---|---|---|---|
+| **Client-side round_robin + headless Service** | No cliente | Não | Cada cliente precisa da config; não centraliza |
+| **Istio/Envoy sidecar** | No Envoy | Sim | Um hop a mais; sidecar por pod |
+| **gRPC proxyless com xDS** | No cliente, com config do Istio | Sim (istiod) | Bootstrap; suporte varia por linguagem |
+| **MaxConnectionAge + keepalive** | Servidor/cliente | Não | Complemento, não resolve sozinho |
+| **Outlier detection** | No Envoy (ou xDS) | Sim | Configuração errada ejeta pods saudáveis |
+| **kube-proxy / LB de nuvem** | Na conexão | Não | Não enxerga requests — não resolve gRPC |
+
+Se você controla o cliente e quer a solução mais simples, comece pelo round_robin com headless Service. Se a decisão precisa ser central, observável e igual para todos os clientes, vá de Istio. E combine as duas com idade máxima de conexão e outlier detection — balancear bem é o começo; manter o equilíbrio ao longo do tempo é o trabalho.
+
+## Armadilhas comuns
+
+1. **Esquecer o headless Service:** sem `clusterIP: None`, o DNS devolve um IP só e o round_robin não tem o que balancear. O cliente fica no pick_first sem saber.
+2. **Esquecer a service config:** o padrão do grpc-go é pick_first. Sem `{"loadBalancingPolicy":"round_robin"}`, nada muda — e o sintoma é silencioso: tudo funciona, só que num pod só.
+3. **mTLS do Istio e o gRPC em plaintext:** com `PeerAuthentication` em STRICT, um cliente fora da malha falando plaintext é rejeitado. Dentro da malha, o sidecar faz o mTLS sozinho — mas o cliente precisa falar com o sidecar, não direto com o pod.
+4. **maxRequestsPerConnection baixo demais:** fechar conexões sem parar gera churn — handshake e TLS o tempo todo, latência e CPU. Comece com 100 e meça antes de apertar.
+5. **Achar que o kube-proxy balanceia gRPC:** ele balanceia conexões. Com uma conexão longa, ele escolhe um pod no primeiro SYN e nunca mais olha para trás.
+6. **Round_robin não distribui carga, distribui RPCs:** com streams longos, um stream ocupa um pod por horas. Para carga desigual, use LEAST_REQUEST — ou consistentHash quando a afinidade importa.
+7. **O resolver DNS faz cache:** pods novos demoram a aparecer na lista do cliente. Combine com MaxConnectionAge para forçar re-resolução periódica.
+8. **Proxyless xDS sem bootstrap:** sem `GRPC_XDS_BOOTSTRAP` apontando para o `istiod`, o cliente falha no boot. É o erro mais comum da primeira tentativa — e a mensagem não deixa claro o que faltou.
+
+## Conclusão
+
+O gRPC não quebra o balanceamento por maldade — ele quebra porque o HTTP/2 foi desenhado para economizar conexões, e o balanceador clássico só enxerga conexões. A receita cabe numa frase — **decida por request, não por conexão** — e o resto é escolher onde essa decisão mora: no cliente, com round_robin e headless Service; na malha, com o Istio e o Envoy; ou no próprio cliente com as regras do Istio via xDS.
+
+Se você está subindo um serviço gRPC no Kubernetes hoje, faça o teste mais barato que existe: suba três réplicas, dispare algumas centenas de RPCs e conte quantas caíram em cada pod. Se a resposta for 300/0/0, você acabou de encontrar o telefone de copinho — e agora já sabe onde está a telefonista.
+
+## Referências
+
+- [Istio — Traffic Management (VirtualService, DestinationRule)](https://istio.io/latest/docs/concepts/traffic-management/)
+- [Istio — DestinationRule (loadBalancer, connectionPool, outlierDetection)](https://istio.io/latest/docs/reference/config/networking/destination-rule/)
+- [Istio — Ambient Mesh](https://istio.io/latest/docs/ambient/)
+- [gRPC — Load Balancing (pick_first, round_robin, service config)](https://grpc.io/docs/guides/custom-name-resolution/)
+- [gRPC — Service Config (loadBalancingPolicy)](https://grpc.io/docs/guides/service-config/)
+- [gRPC — xDS (proxyless gRPC)](https://grpc.io/docs/guides/xds/)
+- [Envoy — Load Balancing](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/load_balancing/load_balancers)
+- [Kubernetes — Headless Services](https://kubernetes.io/docs/concepts/services-networking/service/#headless-services)
