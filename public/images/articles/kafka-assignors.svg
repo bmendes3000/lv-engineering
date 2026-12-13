@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" role="img" aria-label="As quatro estratégias de atribuição do Kafka distribuindo 12 partições entre 3 consumidores">
+  <rect width="1200" height="560" fill="#F7F5FC"/>
+  <text x="30" y="38" font-family="system-ui, sans-serif" font-size="20" font-weight="700" fill="#2E2A4A">As quatro estratégias, lado a lado</text>
+  <text x="30" y="62" font-family="system-ui, sans-serif" font-size="14" fill="#6B6588">Um tópico com 12 partições, três consumidores no grupo. Quem fica com o quê:</text>
+
+  <!-- legenda -->
+  <g font-family="system-ui, sans-serif" font-size="13" fill="#2E2A4A">
+    <rect x="880" y="26" width="16" height="16" rx="4" fill="#7C5CBF"/>
+    <text x="902" y="39">c1</text>
+    <rect x="940" y="26" width="16" height="16" rx="4" fill="#E5639E"/>
+    <text x="962" y="39">c2</text>
+    <rect x="1000" y="26" width="16" height="16" rx="4" fill="#3FA37C"/>
+    <text x="1022" y="39">c3</text>
+  </g>
+
+  <!-- painel Range -->
+  <g>
+    <rect x="30" y="92" width="264" height="392" rx="12" fill="#FFFFFF" stroke="#D9D2EC" stroke-width="1.5"/>
+    <text x="162" y="128" text-anchor="middle" font-family="system-ui, sans-serif" font-size="17" font-weight="700" fill="#2E2A4A">Range</text>
+    <text x="162" y="150" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#6B6588">faixas contíguas</text>
+    <g font-family="system-ui, sans-serif" font-size="15" font-weight="700" fill="#FFFFFF" text-anchor="middle">
+      <text x="58" y="196" fill="#7C5CBF" font-size="14">c1</text>
+      <rect x="82" y="168" width="42" height="42" rx="8" fill="#7C5CBF"/><text x="103" y="195">0</text>
+      <rect x="132" y="168" width="42" height="42" rx="8" fill="#7C5CBF"/><text x="153" y="195">1</text>
+      <rect x="182" y="168" width="42" height="42" rx="8" fill="#7C5CBF"/><text x="203" y="195">2</text>
+      <rect x="232" y="168" width="42" height="42" rx="8" fill="#7C5CBF"/><text x="253" y="195">3</text>
+      <text x="58" y="256" fill="#E5639E" font-size="14">c2</text>
+      <rect x="82" y="228" width="42" height="42" rx="8" fill="#E5639E"/><text x="103" y="255">4</text>
+      <rect x="132" y="228" width="42" height="42" rx="8" fill="#E5639E"/><text x="153" y="255">5</text>
+      <rect x="182" y="228" width="42" height="42" rx="8" fill="#E5639E"/><text x="203" y="255">6</text>
+      <rect x="232" y="228" width="42" height="42" rx="8" fill="#E5639E"/><text x="253" y="255">7</text>
+      <text x="58" y="316" fill="#3FA37C" font-size="14">c3</text>
+      <rect x="82" y="288" width="42" height="42" rx="8" fill="#3FA37C"/><text x="103" y="315">8</text>
+      <rect x="132" y="288" width="42" height="42" rx="8" fill="#3FA37C"/><text x="153" y="315">9</text>
+      <rect x="182" y="288" width="42" height="42" rx="8" fill="#3FA37C"/><text x="203" y="315">10</text>
+      <rect x="232" y="288" width="42" height="42" rx="8" fill="#3FA37C"/><text x="253" y="315">11</text>
+    </g>
+    <text x="162" y="372" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" fill="#2E2A4A">Cada um leva um bloco</text>
+    <text x="162" y="392" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" fill="#2E2A4A">seguido de partições.</text>
+    <text x="162" y="428" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#B42318">Com vários tópicos, o c1</text>
+    <text x="162" y="446" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#B42318">acumula as sobras de todos.</text>
+  </g>
+
+  <!-- painel Round Robin -->
+  <g>
+    <rect x="322" y="92" width="264" height="392" rx="12" fill="#FFFFFF" stroke="#D9D2EC" stroke-width="1.5"/>
+    <text x="454" y="128" text-anchor="middle" font-family="system-ui, sans-serif" font-size="17" font-weight="700" fill="#2E2A4A">Round Robin</text>
+    <text x="454" y="150" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#6B6588">uma a uma, em roda</text>
+    <g font-family="system-ui, sans-serif" font-size="15" font-weight="700" fill="#FFFFFF" text-anchor="middle">
+      <text x="350" y="196" fill="#7C5CBF" font-size="14">c1</text>
+      <rect x="374" y="168" width="42" height="42" rx="8" fill="#7C5CBF"/><text x="395" y="195">0</text>
+      <rect x="424" y="168" width="42" height="42" rx="8" fill="#7C5CBF"/><text x="445" y="195">3</text>
+      <rect x="474" y="168" width="42" height="42" rx="8" fill="#7C5CBF"/><text x="495" y="195">6</text>
+      <rect x="524" y="168" width="42" height="42" rx="8" fill="#7C5CBF"/><text x="545" y="195">9</text>
+      <text x="350" y="256" fill="#E5639E" font-size="14">c2</text>
+      <rect x="374" y="228" width="42" height="42" rx="8" fill="#E5639E"/><text x="395" y="255">1</text>
+      <rect x="424" y="228" width="42" height="42" rx="8" fill="#E5639E"/><text x="445" y="255">4</text>
+      <rect x="474" y="228" width="42" height="42" rx="8" fill="#E5639E"/><text x="495" y="255">7</text>
+      <rect x="524" y="228" width="42" height="42" rx="8" fill="#E5639E"/><text x="545" y="255">10</text>
+      <text x="350" y="316" fill="#3FA37C" font-size="14">c3</text>
+      <rect x="374" y="288" width="42" height="42" rx="8" fill="#3FA37C"/><text x="395" y="315">2</text>
+      <rect x="424" y="288" width="42" height="42" rx="8" fill="#3FA37C"/><text x="445" y="315">5</text>
+      <rect x="474" y="288" width="42" height="42" rx="8" fill="#3FA37C"/><text x="495" y="315">8</text>
+      <rect x="524" y="288" width="42" height="42" rx="8" fill="#3FA37C"/><text x="545" y="315">11</text>
+    </g>
+    <text x="454" y="372" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" fill="#2E2A4A">Equilíbrio ótimo entre</text>
+    <text x="454" y="392" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" fill="#2E2A4A">tópicos diferentes.</text>
+    <text x="454" y="428" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#B42318">Mas ignora o passado:</text>
+    <text x="454" y="446" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#B42318">no rebalance, embaralha tudo.</text>
+  </g>
+
+  <!-- painel Sticky -->
+  <g>
+    <rect x="614" y="92" width="264" height="392" rx="12" fill="#FFFFFF" stroke="#D9D2EC" stroke-width="1.5"/>
+    <text x="746" y="128" text-anchor="middle" font-family="system-ui, sans-serif" font-size="17" font-weight="700" fill="#2E2A4A">Sticky</text>
+    <text x="746" y="150" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#6B6588">equilíbrio com memória</text>
+    <g font-family="system-ui, sans-serif" font-size="15" font-weight="700" fill="#FFFFFF" text-anchor="middle">
+      <text x="642" y="196" fill="#7C5CBF" font-size="14">c1</text>
+      <rect x="666" y="168" width="42" height="42" rx="8" fill="#7C5CBF"/><text x="687" y="195">0</text>
+      <rect x="716" y="168" width="42" height="42" rx="8" fill="#7C5CBF"/><text x="737" y="195">3</text>
+      <rect x="766" y="168" width="42" height="42" rx="8" fill="#7C5CBF"/><text x="787" y="195">6</text>
+      <rect x="816" y="168" width="42" height="42" rx="8" fill="#7C5CBF"/><text x="837" y="195">9</text>
+      <text x="642" y="256" fill="#E5639E" font-size="14">c2</text>
+      <rect x="666" y="228" width="42" height="42" rx="8" fill="#E5639E"/><text x="687" y="255">1</text>
+      <rect x="716" y="228" width="42" height="42" rx="8" fill="#E5639E"/><text x="737" y="255">4</text>
+      <rect x="766" y="228" width="42" height="42" rx="8" fill="#E5639E"/><text x="787" y="255">7</text>
+      <rect x="816" y="228" width="42" height="42" rx="8" fill="#E5639E"/><text x="837" y="255">10</text>
+      <text x="642" y="316" fill="#3FA37C" font-size="14">c3</text>
+      <rect x="666" y="288" width="42" height="42" rx="8" fill="#3FA37C"/><text x="687" y="315">2</text>
+      <rect x="716" y="288" width="42" height="42" rx="8" fill="#3FA37C"/><text x="737" y="315">5</text>
+      <rect x="766" y="288" width="42" height="42" rx="8" fill="#3FA37C"/><text x="787" y="315">8</text>
+      <rect x="816" y="288" width="42" height="42" rx="8" fill="#3FA37C"/><text x="837" y="315">11</text>
+    </g>
+    <text x="746" y="372" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" fill="#2E2A4A">No rebalance, mantém o</text>
+    <text x="746" y="392" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" fill="#2E2A4A">máximo da atribuição anterior.</text>
+    <text x="746" y="428" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#B42318">Mas ainda revoga tudo</text>
+    <text x="746" y="446" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#B42318">durante o processo (eager).</text>
+  </g>
+
+  <!-- painel Cooperative Sticky -->
+  <g>
+    <rect x="906" y="92" width="264" height="392" rx="12" fill="#FFFFFF" stroke="#3FA37C" stroke-width="2.5"/>
+    <text x="1038" y="128" text-anchor="middle" font-family="system-ui, sans-serif" font-size="17" font-weight="700" fill="#2E2A4A">Cooperative Sticky</text>
+    <text x="1038" y="150" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#6B6588">sticky + protocolo cooperativo</text>
+    <g font-family="system-ui, sans-serif" font-size="15" font-weight="700" fill="#FFFFFF" text-anchor="middle">
+      <text x="934" y="196" fill="#7C5CBF" font-size="14">c1</text>
+      <rect x="958" y="168" width="42" height="42" rx="8" fill="#7C5CBF"/><text x="979" y="195">0</text>
+      <rect x="1008" y="168" width="42" height="42" rx="8" fill="#7C5CBF"/><text x="1029" y="195">3</text>
+      <rect x="1058" y="168" width="42" height="42" rx="8" fill="#7C5CBF"/><text x="1079" y="195">6</text>
+      <rect x="1108" y="168" width="42" height="42" rx="8" fill="#7C5CBF"/><text x="1129" y="195">9</text>
+      <text x="934" y="256" fill="#E5639E" font-size="14">c2</text>
+      <rect x="958" y="228" width="42" height="42" rx="8" fill="#E5639E"/><text x="979" y="255">1</text>
+      <rect x="1008" y="228" width="42" height="42" rx="8" fill="#E5639E"/><text x="1029" y="255">4</text>
+      <rect x="1058" y="228" width="42" height="42" rx="8" fill="#E5639E"/><text x="1079" y="255">7</text>
+      <rect x="1108" y="228" width="42" height="42" rx="8" fill="#E5639E"/><text x="1129" y="255">10</text>
+      <text x="934" y="316" fill="#3FA37C" font-size="14">c3</text>
+      <rect x="958" y="288" width="42" height="42" rx="8" fill="#3FA37C"/><text x="979" y="315">2</text>
+      <rect x="1008" y="288" width="42" height="42" rx="8" fill="#3FA37C"/><text x="1029" y="315">5</text>
+      <rect x="1058" y="288" width="42" height="42" rx="8" fill="#3FA37C"/><text x="1079" y="315">8</text>
+      <rect x="1108" y="288" width="42" height="42" rx="8" fill="#3FA37C"/><text x="1129" y="315">11</text>
+    </g>
+    <text x="1038" y="372" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" fill="#2E2A4A">Mesma foto final do Sticky,</text>
+    <text x="1038" y="392" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" fill="#2E2A4A">sem parar o grupo inteiro.</text>
+    <text x="1038" y="428" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#3FA37C">Só revoga as partições</text>
+    <text x="1038" y="446" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#3FA37C">que vão trocar de dono.</text>
+  </g>
+
+  <text x="600" y="528" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#2E2A4A">A foto final é parecida — a diferença está no que acontece quando alguém entra ou sai do grupo.</text>
+</svg>

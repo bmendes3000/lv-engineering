@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" role="img" aria-label="Rebalanceamento eager revoga todas as partições; o cooperativo revoga só as que mudam de dono">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#E8A13A"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="600" fill="#F7F5FC"/>
+  <text x="30" y="38" font-family="system-ui, sans-serif" font-size="20" font-weight="700" fill="#2E2A4A">Rebalanceamento: eager vs cooperativo</text>
+  <text x="30" y="62" font-family="system-ui, sans-serif" font-size="14" fill="#6B6588">Um quarto consumidor (c4) entra no grupo. Só 3 das 12 partições precisam trocar de dono — mas o custo do processo muda tudo.</text>
+
+  <!-- painel eager -->
+  <g>
+    <rect x="30" y="92" width="555" height="436" rx="12" fill="#FFFFFF" stroke="#D9D2EC" stroke-width="1.5"/>
+    <text x="307" y="130" text-anchor="middle" font-family="system-ui, sans-serif" font-size="17" font-weight="700" fill="#B42318">Eager (Range, Round Robin, Sticky)</text>
+    <text x="307" y="154" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" fill="#6B6588">todo mundo revoga tudo antes da nova atribuição</text>
+    <g font-family="system-ui, sans-serif" font-size="17" font-weight="700" fill="#6B6588" text-anchor="middle">
+      <text x="140" y="228" font-size="14" fill="#7C5CBF">c1</text>
+      <rect x="161" y="190" width="64" height="64" rx="10" fill="#E3DFEE"/><text x="193" y="229">0</text>
+      <rect x="237" y="190" width="64" height="64" rx="10" fill="#E3DFEE"/><text x="269" y="229">3</text>
+      <rect x="313" y="190" width="64" height="64" rx="10" fill="#E3DFEE"/><text x="345" y="229">6</text>
+      <rect x="389" y="190" width="64" height="64" rx="10" fill="#E3DFEE"/><text x="421" y="229">9</text>
+      <text x="140" y="304" font-size="14" fill="#E5639E">c2</text>
+      <rect x="161" y="266" width="64" height="64" rx="10" fill="#E3DFEE"/><text x="193" y="305">1</text>
+      <rect x="237" y="266" width="64" height="64" rx="10" fill="#E3DFEE"/><text x="269" y="305">4</text>
+      <rect x="313" y="266" width="64" height="64" rx="10" fill="#E3DFEE"/><text x="345" y="305">7</text>
+      <rect x="389" y="266" width="64" height="64" rx="10" fill="#E3DFEE"/><text x="421" y="305">10</text>
+      <text x="140" y="380" font-size="14" fill="#3FA37C">c3</text>
+      <rect x="161" y="342" width="64" height="64" rx="10" fill="#E3DFEE"/><text x="193" y="381">2</text>
+      <rect x="237" y="342" width="64" height="64" rx="10" fill="#E3DFEE"/><text x="269" y="381">5</text>
+      <rect x="313" y="342" width="64" height="64" rx="10" fill="#E3DFEE"/><text x="345" y="381">8</text>
+      <rect x="389" y="342" width="64" height="64" rx="10" fill="#E3DFEE"/><text x="421" y="381">11</text>
+    </g>
+    <text x="307" y="452" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15" font-weight="700" fill="#B42318">12 de 12 partições paradas</text>
+    <text x="307" y="476" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" fill="#2E2A4A">Stop-the-world: ninguém consome até a</text>
+    <text x="307" y="496" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" fill="#2E2A4A">nova atribuição chegar para todos.</text>
+  </g>
+
+  <!-- painel cooperativo -->
+  <g>
+    <rect x="615" y="92" width="555" height="436" rx="12" fill="#FFFFFF" stroke="#3FA37C" stroke-width="2.5"/>
+    <text x="892" y="130" text-anchor="middle" font-family="system-ui, sans-serif" font-size="17" font-weight="700" fill="#3FA37C">Cooperativo (Cooperative Sticky)</text>
+    <text x="892" y="154" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" fill="#6B6588">só revoga o que vai trocar de dono, em rodadas</text>
+    <g font-family="system-ui, sans-serif" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle">
+      <text x="725" y="228" font-size="14" fill="#7C5CBF">c1</text>
+      <rect x="746" y="190" width="64" height="64" rx="10" fill="#7C5CBF"/><text x="778" y="229">0</text>
+      <rect x="822" y="190" width="64" height="64" rx="10" fill="#7C5CBF"/><text x="854" y="229">3</text>
+      <rect x="898" y="190" width="64" height="64" rx="10" fill="#7C5CBF"/><text x="930" y="229">6</text>
+      <rect x="974" y="190" width="64" height="64" rx="10" fill="#FBEED3" stroke="#E8A13A" stroke-width="2.5" stroke-dasharray="7 5"/><text x="1006" y="229" fill="#B97A1E">9</text>
+      <text x="725" y="304" font-size="14" fill="#E5639E">c2</text>
+      <rect x="746" y="266" width="64" height="64" rx="10" fill="#E5639E"/><text x="778" y="305">1</text>
+      <rect x="822" y="266" width="64" height="64" rx="10" fill="#E5639E"/><text x="854" y="305">4</text>
+      <rect x="898" y="266" width="64" height="64" rx="10" fill="#E5639E"/><text x="930" y="305">7</text>
+      <rect x="974" y="266" width="64" height="64" rx="10" fill="#FBEED3" stroke="#E8A13A" stroke-width="2.5" stroke-dasharray="7 5"/><text x="1006" y="305" fill="#B97A1E">10</text>
+      <text x="725" y="380" font-size="14" fill="#3FA37C">c3</text>
+      <rect x="746" y="342" width="64" height="64" rx="10" fill="#3FA37C"/><text x="778" y="381">2</text>
+      <rect x="822" y="342" width="64" height="64" rx="10" fill="#3FA37C"/><text x="854" y="381">5</text>
+      <rect x="898" y="342" width="64" height="64" rx="10" fill="#3FA37C"/><text x="930" y="381">8</text>
+      <rect x="974" y="342" width="64" height="64" rx="10" fill="#FBEED3" stroke="#E8A13A" stroke-width="2.5" stroke-dasharray="7 5"/><text x="1006" y="381" fill="#B97A1E">11</text>
+    </g>
+    <line x1="1046" y1="298" x2="1088" y2="298" stroke="#E8A13A" stroke-width="3" marker-end="url(#arrow)"/>
+    <text x="1118" y="292" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#B97A1E">c4</text>
+    <text x="1118" y="312" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#6B6588">novo</text>
+    <text x="892" y="452" text-anchor="middle" font-family="system-ui, sans-serif" font-size="15" font-weight="700" fill="#3FA37C">3 de 12 partições paradas</text>
+    <text x="892" y="476" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" fill="#2E2A4A">As outras 9 seguem consumindo sem pausa;</text>
+    <text x="892" y="496" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" fill="#2E2A4A">a rodada seguinte entrega as 3 ao c4.</text>
+  </g>
+
+  <text x="600" y="568" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#2E2A4A">Mesma atribuição final. A diferença é quanta gente para de trabalhar no caminho.</text>
+</svg>

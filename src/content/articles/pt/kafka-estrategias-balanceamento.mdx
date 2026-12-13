@@ -1,0 +1,282 @@
+---
+title: "Kafka: Round Robin e as quatro estratégias que distribuem partições"
+description: "Quem decide qual consumidor lê qual partição? Range, Round Robin, Sticky e Cooperative Sticky — as quatro estratégias do Kafka, com o custo do rebalanceamento medido em Go."
+category: "architecture"
+tags: ["Kafka", "Partições", "Rebalanceamento", "Consumer Group"]
+difficulty: "advanced"
+lang: "pt"
+pubDate: 2026-12-13
+readingTime: 14
+cover: "/images/articles/kafka-balanceamento.jpg"
+featured: false
+translationKey: "kafka-balanceamento"
+---
+
+## A fiscal das cestinhas
+
+Olha a capa: na varanda, com o Fuji ao fundo, a Lucy está distribuindo caixinhas de figurinhas uma a uma, em roda, para quatro cestinhas coloridas enfileiradas no chão. Uma para a roxa, uma para a rosa, uma para a verde, uma para a laranja — e de novo. Do lado, a Vivi segura a pilha de caixinhas que ainda faltam e confere tudo com cara de fiscal, contando nos dedos se cada cestinha ficou com a mesma quantidade.
+
+Conta junto com ela: se são 12 caixinhas e 4 cestinhas, cada uma termina com 3. Justo, simples, óbvio.
+
+Agora imagina que, no meio da brincadeira, uma das cestinhas sai — a dona dela foi chamada para o lanche. As caixinhas dela precisam ir para as outras três. A pergunta que decide se a tarde continua tranquila é: **a Lucy redistribui só as caixinhas da cestinha que saiu, ou recolhe tudo e começa a distribuição do zero?**
+
+Troca caixinhas por **partições**, cestinhas por **consumidores** e a roda da Lucy pela estratégia **Round Robin**, e você tem um dos problemas mais subestimados do Kafka: quem decide qual consumidor lê qual partição — e quanto custa mudar essa decisão quando alguém entra ou sai do grupo. O Kafka tem quatro respostas oficiais para isso, e a diferença entre elas não aparece na foto final. Aparece no caminho.
+
+## O terreno: partições, grupos e quem manda
+
+Um tópico do Kafka é dividido em **partições**: sequências ordenadas e independentes de mensagens. É a partição que dá paralelismo — e também é ela a unidade de distribuição. Um **consumer group** é um conjunto de consumidores que dividem o trabalho de ler um ou mais tópicos, sob uma regra inviolável:
+
+> Dentro de um grupo, uma partição é lida por **no máximo um consumidor por vez**.
+
+É essa regra que garante ordem por partição e que transforma a distribuição num problema de atribuição: dadas N partições e M consumidores, quem fica com o quê? Se M for maior que N, os consumidores excedentes ficam ociosos, sem partição nenhuma — escalar consumidores além do número de partições não acelera nada.
+
+Quem organiza a brincadeira é o **group coordinator**, um broker designado para o grupo. Ele acompanha quem está vivo (via heartbeats), detecta entradas e saídas e dispara o **rebalanceamento**: o processo de recalcular e redistribuir a atribuição. No protocolo clássico, o cálculo em si não é feito pelo broker: um dos consumidores é eleito **líder do grupo**, recebe a lista de membros e suas assinaturas, roda o algoritmo de atribuição e devolve o resultado ao coordinator, que distribui para todos.
+
+O algoritmo é escolhido no cliente, pela configuração `partition.assignment.strategy`. Existem quatro implementações oficiais, todas no pacote `org.apache.kafka.clients.consumer`: `RangeAssignor`, `RoundRobinAssignor`, `StickyAssignor` e `CooperativeStickyAssignor`. Desde o Kafka 2.4, o padrão é a lista `[RangeAssignor, CooperativeStickyAssignor]` — o grupo negocia o primeiro protocolo que **todos** os membros suportam, então o cooperativo é usado quando todo mundo é moderno o bastante, e o Range eager assume se algum membro antigo entrar na sala.
+
+![As quatro estratégias distribuindo 12 partições entre 3 consumidores](/lv-engineering/images/articles/kafka-assignors.svg)
+
+## As quatro estratégias
+
+### 1. RangeAssignor: faixas contíguas
+
+A mais antiga e simples: para cada tópico, o Range corta as partições em **faixas contíguas** e entrega uma faixa para cada consumidor que assina o tópico. Com 12 partições e 3 consumidores, c1 fica com 0–3, c2 com 4–7, c3 com 8–11. Quando a divisão não é exata, os primeiros consumidores da lista levam a partição extra.
+
+O problema aparece com vários tópicos. Imagine `pedidos` e `pagamentos`, 4 partições cada, e 3 consumidores assinando os dois. Em cada tópico, a divisão é 2/1/1 — e quem leva o 2 é sempre o primeiro da lista. Somando os tópicos: **c1 fica com 4 partições, c2 e c3 com 2 cada**. O c1 trabalha o dobro sem ter feito nada de errado; é o algoritmo que concentra as sobras sempre no mesmo lugar.
+
+O Range sobrevive por dois motivos: é o comportamento histórico (era o único padrão antes do 2.4) e as faixas contíguas têm uma virtude rara — se você usa **co-particionamento** (dois tópicos com o mesmo número de partições e a mesma chave, para fazer join local, como no Kafka Streams), o Range garante que as partições de mesmo número dos dois tópicos caiam no mesmo consumidor. Fora esse caso, é difícil defendê-lo hoje.
+
+### 2. RoundRobinAssignor: a roda da Lucy
+
+O Round Robin faz exatamente o que a Lucy faz na capa: junta as partições de **todos** os tópicos assinados, ordena a lista e distribui uma a uma, em roda, pulando os consumidores que não assinam o tópico da partição da vez. (Um detalhe da implementação: a ordenação é pelo número da partição e depois pelo hash do nome do tópico, para não alinhar sempre as mesmas partições nos mesmos consumidores.)
+
+No exemplo dos dois tópicos de 4 partições, o resultado é 3/3/2 — o equilíbrio que o Range não conseguiu. Com assinaturas diferentes entre consumidores, a roda também se adapta bem, porque ela enxerga o conjunto inteiro em vez de tratar tópico por tópico.
+
+O defeito do Round Robin é a amnésia: ele **ignora completamente a atribuição anterior**. Cada rebalanceamento recalcula do zero, e a roda desalinhada faz partições trocarem de dono sem necessidade nenhuma. Na demonstração medida mais abaixo, quando um consumidor sai de um grupo de 3 com 12 partições, o Round Robin move **8 das 12 partições** — quando só 4 precisavam se mexer. Cada partição que muda de dono é uma partição que para, busca o offset, aquece cache de novo e pode reprocessar mensagens. Amnésia, em produção, custa caro.
+
+### 3. StickyAssignor: equilíbrio com memória
+
+O Sticky (KIP-54, desde o Kafka 0.11) parte de duas metas ao mesmo tempo: manter a atribuição **equilibrada** e **mover o mínimo possível** em relação à atribuição anterior — "sticky", grudenta, porque cada partição tende a ficar com quem já estava com ela.
+
+Quando um consumidor sai, só as partições órfãs dele são redistribuídas. Quando um novo entra, ele recebe apenas o necessário para equilibrar — no nosso cenário de 12 partições, exatamente 3, uma vinda de cada veterano. É o comportamento que a Vivi aprovaria: redistribuir só o que precisa.
+
+Mas o Sticky tem um calcanhar de Aquiles: ele usa o protocolo de rebalanceamento **eager**, o clássico. Antes de receber a nova atribuição, **todo membro revoga todas as suas partições** — mesmo as que vão continuar com ele. O resultado final é econômico, mas durante o processo o grupo inteiro para de consumir. É a Lucy recolhendo todas as caixinhas para depois devolver quase todas para as mesmas cestinhas.
+
+### 4. CooperativeStickyAssignor: sticky sem parar o grupo
+
+O Cooperative Sticky (KIP-429, Kafka 2.4) usa o mesmo cálculo de atribuição do Sticky, mas troca o protocolo: em vez de revogar tudo, cada consumidor revoga **só as partições que vão trocar de dono**. As demais continuam sendo consumidas sem pausa nenhuma. O rebalanceamento acontece em rodadas: na primeira, quem perde partições as revoga; na seguinte, elas são entregues a quem deve recebê-las.
+
+Quando um consumidor morre, as partições dele já estão órfãs — ninguém precisa revogar nada, elas são simplesmente atribuídas na rodada seguinte. Quando um novo entra, só as partições que migram para ele param por um instante. O resto do grupo nem percebe que houve rebalanceamento.
+
+É por isso que ele virou o padrão sensato: mesma foto final do Sticky, fração do custo no caminho. A configuração explícita é uma linha:
+
+```text
+partition.assignment.strategy=org.apache.kafka.clients.consumer.CooperativeStickyAssignor
+```
+
+## Rebalanceamento: o preço de redistribuir
+
+Rebalanceamento não é um evento raro e solene. Ele acontece toda vez que um consumidor entra, sai, demora demais para responder ou quando o número de partições de um tópico muda. As causas clássicas em produção:
+
+- **Deploy e autoscaling:** cada instância que sobe ou desce mexe no grupo. Um rolling update de 10 réplicas pode disparar 20 rebalanceamentos.
+- **Processamento lento:** se o consumidor passar mais que `max.poll.interval.ms` (padrão: 5 minutos) sem chamar `poll()`, o coordinator o expulsa do grupo — e quando ele volta, dispara outro rebalanceamento. É a famosa "tempestade de rebalanceamentos": o grupo para, o lag sobe, o processamento fica mais lento, mais gente é expulsa.
+- **Timeout de sessão:** sem heartbeat dentro de `session.timeout.ms` (padrão: 45 segundos), o membro é dado como morto.
+
+No protocolo **eager**, cada um desses eventos é um stop-the-world: todos revogam tudo, o consumo para por completo até a nova atribuição chegar, e aí cada consumidor retoma — buscando offsets, reabrindo conexões, reaquecendo caches locais e, se o commit de offsets estava atrasado, reprocessando mensagens. Com grupos grandes e rebalanceamentos frequentes, o grupo passa mais tempo parado do que consumindo.
+
+![Eager revoga tudo; cooperativo revoga só o que muda](/lv-engineering/images/articles/kafka-rebalance.svg)
+
+Duas defesas práticas, além do protocolo cooperativo:
+
+**Static membership (KIP-345).** Com `group.instance.id` configurado, o consumidor tem uma identidade estável no grupo. Se ele reiniciar e voltar dentro do `session.timeout.ms`, o coordinator reconhece o retorno e **não dispara rebalanceamento nenhum** — as partições continuam dele. É perfeito para deploys rápidos e restarts de container:
+
+```text
+group.instance.id=consumidor-1
+session.timeout.ms=120000
+```
+
+O preço: se a instância morrer de verdade, as partições dela ficam paradas até o timeout expirar. Identidade estável é uma aposta de que o retorno é rápido.
+
+**Não confundir os problemas.** O assignor distribui *partições*, não *carga*. Se uma chave quente concentra 40% das mensagens numa única partição, nenhum assignor resolve — o consumidor daquela partição vai suar enquanto os outros assistem. Isso é skew de chave, e a correção mora na escolha da chave ou no número de partições, não na estratégia de atribuição.
+
+## Demonstração medida em Go
+
+Para sair do achismo, implementei as quatro estratégias em Go, fiéis aos algoritmos do cliente Java (simplificadas: sem o grafo completo de reatribuição do Sticky, mas com o mesmo objetivo — manter a anterior e equilibrar movendo o mínimo). O cenário: um tópico `pedidos` com 12 partições. Primeiro, 3 consumidores e um deles sai; depois, 3 consumidores e um quarto entra.
+
+Os trechos essenciais:
+
+```go
+// Range: faixas contíguas por tópico; os primeiros levam a sobra.
+func rangeAssign(s scenario) Assignment {
+	out := Assignment{}
+	for topic, n := range s.topics {
+		subs := s.subscribersOf(topic)
+		if len(subs) == 0 {
+			continue
+		}
+		per := n / len(subs)
+		extra := n % len(subs)
+		for i, c := range subs {
+			start := per*i + min(i, extra)
+			length := per
+			if i < extra {
+				length++
+			}
+			for p := start; p < start+length; p++ {
+				out[c] = append(out[c], TopicPartition{topic, p})
+			}
+		}
+	}
+	return out
+}
+```
+
+```go
+// Round Robin: todas as partições numa lista só, uma a uma, em roda,
+// pulando quem não assina o tópico. A atribuição anterior nem é consultada.
+func roundRobinAssign(s scenario) Assignment {
+	partitions := s.allPartitions()
+	sort.Slice(partitions, func(i, j int) bool {
+		if partitions[i].Partition != partitions[j].Partition {
+			return partitions[i].Partition < partitions[j].Partition
+		}
+		return topicHash(partitions[i].Topic) < topicHash(partitions[j].Topic)
+	})
+
+	consumers := s.consumers()
+	out := Assignment{}
+	next := 0
+	for _, tp := range partitions {
+		for !subscribes(s, consumers[next%len(consumers)], tp.Topic) {
+			next++
+		}
+		c := consumers[next%len(consumers)]
+		out[c] = append(out[c], tp)
+		next++
+	}
+	return out
+}
+```
+
+```go
+// Sticky (e a foto final do Cooperative): parte da atribuição anterior,
+// distribui as órfãs para os menos carregados e só move o necessário
+// para reequilibrar.
+func stickyAssign(s scenario, previous Assignment) Assignment {
+	out := Assignment{}
+	owned := map[TopicPartition]bool{}
+	for c, parts := range previous {
+		if !alive(s, c) {
+			continue // consumidor saiu: as partições dele viram órfãs
+		}
+		for _, tp := range parts {
+			if subscribes(s, c, tp.Topic) {
+				out[c] = append(out[c], tp)
+				owned[tp] = true
+			}
+		}
+	}
+	// Órfãs vão para o consumidor elegível menos carregado...
+	// ...e o reequilíbrio move uma partição por vez do mais
+	// carregado para o menos, até a diferença ser no máximo 1.
+	return rebalanceMinimally(s, out, owned)
+}
+```
+
+E a diferença entre os protocolos, em duas funções — é aqui que o eager e o cooperativo se separam:
+
+```go
+// Eager: todo membro vivo revoga tudo o que tem.
+func revokedEager(before Assignment, alive map[string]bool) int {
+	n := 0
+	for c, parts := range before {
+		if alive[c] {
+			n += len(parts)
+		}
+	}
+	return n
+}
+
+// Cooperativo: só revoga o que vai trocar de dono.
+func revokedCooperative(before, after Assignment, alive map[string]bool) int {
+	b, a := ownerOf(before), ownerOf(after)
+	n := 0
+	for tp, owner := range b {
+		if alive[owner] && a[tp] != owner {
+			n++
+		}
+	}
+	return n
+}
+```
+
+Duas métricas por cenário: **mudam de dono** (partições cujo consumidor final é diferente do inicial, incluindo as órfãs) e **revogadas** (partições que um membro vivo precisa soltar durante o processo — ou seja, que param de ser consumidas no caminho).
+
+**Cenário A — um consumidor sai** (12 partições, 3 → 2 consumidores):
+
+| Estratégia | Mudam de dono | Revogadas (param no caminho) |
+|---|---|---|
+| Range | 6 | 8 |
+| Round Robin | **8** | 8 |
+| Sticky | 4 | 8 |
+| Cooperative Sticky | 4 | **0** |
+
+O Round Robin é o campeão do desperdício: move 8 das 12 partições quando só as 4 órfãs precisavam se mexer — a roda de 2 não alinha com a roda de 3, e quase todo mundo troca de caixinha. O Cooperative Sticky não revoga **nada**: as órfãs são atribuídas direto, e quem ficou continua consumindo as suas sem pausa.
+
+**Cenário B — um quarto consumidor entra** (12 partições, 3 → 4 consumidores):
+
+| Estratégia | Mudam de dono | Revogadas (param no caminho) |
+|---|---|---|
+| Range | 6 | 12 |
+| Round Robin | **9** | 12 |
+| Sticky | 3 | 12 |
+| Cooperative Sticky | 3 | **3** |
+
+Aqui o contraste é o protocolo: Sticky e Cooperative chegam à mesma foto final movendo só 3 partições, mas o eager para as 12 no caminho, enquanto o cooperativo para só as 3 que migram para o novato. As outras 9 nem ficam sabendo que houve rebalanceamento.
+
+**Cenário C — o desequilíbrio do Range** (2 tópicos × 4 partições, 3 consumidores): Range entrega 4/2/2, Round Robin entrega 3/3/2. O primeiro consumidor do Range trabalha o dobro, para sempre, em silêncio.
+
+## Como escolher na prática
+
+| Estratégia | Equilíbrio | Movimento no rebalance | Pausa no rebalance | Quando faz sentido |
+|---|---|---|---|---|
+| **Range** | Ruim com vários tópicos | Médio | Grupo inteiro (eager) | Co-particionamento para joins locais; compatibilidade |
+| **Round Robin** | Ótimo | Alto (amnésia) | Grupo inteiro (eager) | Grupos estáveis, assinaturas diferentes, rebalance raro |
+| **Sticky** | Bom | Mínimo | Grupo inteiro (eager) | Quando o cooperativo não é opção (membros antigos) |
+| **Cooperative Sticky** | Bom | Mínimo | Só o que muda | **Padrão sensato** para quase tudo |
+
+A recomendação curta: **Cooperative Sticky**, que já é o que o padrão atual negocia quando todos os membros suportam. Se o seu grupo mistura consumidores antigos e novos, o protocolo cai para eager sem avisar — vale conferir a versão de todos os membros antes de culpar o assignor pela pausa.
+
+Outros pontos de decisão:
+
+- **Assinaturas diferentes por consumidor** (c1 lê só `pedidos`, c2 lê `pedidos` e `pagamentos`): Range trata tópico por tópico e pode concentrar; Round Robin e Sticky enxergam o conjunto e equilibram melhor.
+- **Número de partições é o teto de paralelismo.** Mais consumidores que partições é dinheiro parado; partições demais encarecem rebalanceamento, metadados e arquivos abertos nos brokers. Dimensione para o pico de paralelismo que você realmente precisa.
+- **Estado local pede stickiness.** Se o consumidor mantém cache, agregações ou estado derivado das partições, cada troca de dono é um cache frio. Sticky/Cooperative minimizam isso; Round Robin maximiza.
+- **Skew de chave não é problema de assignor.** Partições equilibradas com cargas desiguais pedem revisão da chave de particionamento, não troca de estratégia.
+
+## Armadilhas comuns
+
+1. **Achar que o padrão já é cooperativo.** Ele é — se todos os membros suportarem. Um consumidor antigo no grupo derruba todo mundo para o eager, silenciosamente.
+2. **Escalar consumidores além das partições.** O excedente fica ocioso, mas continua participando dos rebalanceamentos e causando pausas.
+3. **Processamento lento dentro do `poll()`.** Passar de `max.poll.interval.ms` expulsa o consumidor e pode gerar tempestade de rebalanceamentos. Processe em lote menor ou mova o trabalho pesado para fora do loop de poll.
+4. **Static membership sem pensar no timeout.** `group.instance.id` evita rebalance em restart rápido, mas uma instância morta de verdade segura as partições até o `session.timeout.ms` expirar.
+5. **Trocar de assignor esperando resolver hot partition.** Se uma partição concentra a carga, o problema é a chave — nenhum assignor redistribui mensagens dentro da partição.
+6. **Ignorar o custo de mover partição com estado.** Em Kafka Streams e consumidores com cache local, cada movimento é reconstrução de estado. Movimento mínimo não é luxo, é latência.
+
+## E o futuro: a atribuição vai para o broker
+
+O Kafka 4.0 trouxe o novo protocolo de rebalanceamento do **KIP-848**, que muda o desenho clássico: o cálculo da atribuição sai do consumidor líder e vai para o **broker** (o group coordinator passa a computar a atribuição com estratégias do lado do servidor), e o protocolo fica incremental por natureza, sem a fase de revogação total. A promessa é rebalanceamentos mais rápidos, mais previsíveis e com menos trabalho — e menos estado — no cliente. A migração é gradual: cliente e broker precisam suportar o novo protocolo, e os assignors clássicos continuam existindo para quem ainda está no protocolo antigo. Se você está começando um sistema hoje, Cooperative Sticky continua sendo a escolha certa; o KIP-848 é o caminho para onde o ecossistema está indo.
+
+## Conclusão
+
+Volta para a varanda. A cestinha do lanche saiu, e a Lucy tem três jeitos de lidar com isso: recolher tudo e redistribuir do zero, embaralhando caixinhas que já estavam certas (Round Robin); recolher tudo e devolver quase tudo para os mesmos lugares, com a brincadeira parada no meio (Sticky eager); ou simplesmente pegar as caixinhas órfãs e entregar para quem ficou, sem interromper ninguém (Cooperative Sticky).
+
+A Vivi, de fiscal, aprova a terceira. E os números também: no cenário medido, sair um consumidor custou 8 partições movidas e 8 paradas no Round Robin — contra 4 movidas e **zero** paradas no cooperativo. Da próxima vez que o lag do seu grupo der um salto misterioso a cada deploy, conta as caixinhas com a Vivi: provavelmente não é o Kafka que está lento. É a redistribuição que está cara.
+
+## Referências
+
+- [Apache Kafka — Consumer Configs (partition.assignment.strategy, group.instance.id)](https://kafka.apache.org/documentation/#consumerconfigs)
+- [KIP-429: Kafka Consumer Incremental Rebalance Protocol](https://cwiki.apache.org/confluence/display/KAFKA/KIP-429%3A+Kafka+Consumer+Incremental+Rebalance+Protocol)
+- [KIP-345: Introduce static membership protocol to reduce consumer rebalances](https://cwiki.apache.org/confluence/display/KAFKA/KIP-345%3A+Introduce+static+membership+protocol+to+reduce+consumer+rebalances)
+- [KIP-848: The Next Generation of the Consumer Rebalance Protocol](https://cwiki.apache.org/confluence/display/KAFKA/KIP-848%3A+The+Next+Generation+of+the+Consumer+Rebalance+Protocol)
+- [Confluent — Cooperative Rebalancing in Kafka](https://www.confluent.io/blog/cooperative-rebalancing-in-kafka-streams-consumer-ksqldb/)
