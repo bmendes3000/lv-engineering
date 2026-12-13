@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" role="img" aria-label="Eleição e replicação no Raft: um líder eleito replica o log e o commit acontece por maioria">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#2E2A4A"/>
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#1F7A4D"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="560" fill="#F7F5FC"/>
+  <text x="30" y="38" font-family="system-ui, sans-serif" font-size="20" font-weight="700" fill="#2E2A4A">Eleição e replicação: um líder, um log, maioria confirma</text>
+  <text x="30" y="62" font-family="system-ui, sans-serif" font-size="14" fill="#6B6588">Só o líder escreve primeiro. A entrada só vale quando a maioria dos nós já tem a cópia.</text>
+
+  <!-- ===== metade esquerda: eleição ===== -->
+  <text x="30" y="108" font-family="system-ui, sans-serif" font-size="16" font-weight="700" fill="#2E2A4A">1 · Eleição</text>
+  <text x="30" y="130" font-family="system-ui, sans-serif" font-size="12" fill="#6B6588">timeout aleatório estourou → vira candidate</text>
+
+  <!-- candidato no centro -->
+  <g>
+    <circle cx="255" cy="244" r="7" fill="#F6D9A8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="305" cy="244" r="7" fill="#F6D9A8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <rect x="205" y="250" width="170" height="96" rx="10" fill="#F6D9A8" stroke="#2E2A4A" stroke-width="2"/>
+    <text x="290" y="288" text-anchor="middle" font-family="system-ui, sans-serif" font-size="16" font-weight="700" fill="#2E2A4A">etcd-0</text>
+    <text x="290" y="312" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" fill="#2E2A4A">candidate · term 3</text>
+    <text x="290" y="332" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#6B6588">pede votos</text>
+  </g>
+
+  <!-- eleitores -->
+  <g>
+    <rect x="45" y="160" width="130" height="64" rx="10" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <text x="110" y="188" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#2E2A4A">etcd-1</text>
+    <text x="110" y="208" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#1F7A4D">✓ votou</text>
+  </g>
+  <g>
+    <rect x="405" y="160" width="130" height="64" rx="10" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <text x="470" y="188" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#2E2A4A">etcd-2</text>
+    <text x="470" y="208" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#1F7A4D">✓ votou</text>
+  </g>
+  <g>
+    <rect x="45" y="372" width="130" height="64" rx="10" fill="#EDEBF2" stroke="#9A94B0" stroke-width="1.5"/>
+    <text x="110" y="400" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#6B6588">etcd-3</text>
+    <text x="110" y="420" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#6B6588">follower</text>
+  </g>
+  <g>
+    <rect x="405" y="372" width="130" height="64" rx="10" fill="#EDEBF2" stroke="#9A94B0" stroke-width="1.5"/>
+    <text x="470" y="400" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#6B6588">etcd-4</text>
+    <text x="470" y="420" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#6B6588">follower</text>
+  </g>
+
+  <!-- pedidos de voto e votos -->
+  <line x1="215" y1="262" x2="180" y2="228" stroke="#2E2A4A" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="365" y1="262" x2="400" y2="228" stroke="#2E2A4A" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="215" y1="334" x2="180" y2="368" stroke="#2E2A4A" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="365" y1="334" x2="400" y2="368" stroke="#2E2A4A" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="290" y="228" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#6B6588">RequestVote</text>
+  <text x="290" y="470" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" fill="#2E2A4A">3 votos de 5 (ele + 2) = líder do term 3</text>
+  <text x="290" y="492" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#6B6588">um voto por term · só vota em log atualizado</text>
+
+  <!-- divisor -->
+  <line x1="600" y1="100" x2="600" y2="500" stroke="#9A94B0" stroke-width="2" stroke-dasharray="7 6"/>
+
+  <!-- ===== metade direita: replicação ===== -->
+  <text x="640" y="108" font-family="system-ui, sans-serif" font-size="16" font-weight="700" fill="#2E2A4A">2 · Replicação e commit</text>
+  <text x="640" y="130" font-family="system-ui, sans-serif" font-size="12" fill="#6B6588">AppendEntries leva as entradas (e serve de heartbeat)</text>
+
+  <!-- líder -->
+  <g>
+    <circle cx="845" cy="154" r="7" fill="#F6D9A8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="895" cy="154" r="7" fill="#F6D9A8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="945" cy="154" r="7" fill="#F6D9A8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <rect x="800" y="160" width="190" height="84" rx="10" fill="#F6D9A8" stroke="#2E2A4A" stroke-width="2"/>
+    <text x="895" y="196" text-anchor="middle" font-family="system-ui, sans-serif" font-size="16" font-weight="700" fill="#2E2A4A">etcd-0 · líder</text>
+    <text x="895" y="220" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#1F7A4D">✓ tem a entrada</text>
+  </g>
+
+  <!-- followers -->
+  <g>
+    <rect x="640" y="340" width="118" height="76" rx="10" fill="#D9F0E2" stroke="#1F7A4D" stroke-width="1.5"/>
+    <text x="699" y="372" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#2E2A4A">etcd-1</text>
+    <text x="699" y="394" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#1F7A4D">✓ ack</text>
+  </g>
+  <g>
+    <rect x="772" y="340" width="118" height="76" rx="10" fill="#D9F0E2" stroke="#1F7A4D" stroke-width="1.5"/>
+    <text x="831" y="372" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#2E2A4A">etcd-2</text>
+    <text x="831" y="394" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#1F7A4D">✓ ack</text>
+  </g>
+  <g>
+    <rect x="904" y="340" width="118" height="76" rx="10" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <text x="963" y="372" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#2E2A4A">etcd-3</text>
+    <text x="963" y="394" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#6B6588">copiando…</text>
+  </g>
+  <g>
+    <rect x="1036" y="340" width="118" height="76" rx="10" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <text x="1095" y="372" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#2E2A4A">etcd-4</text>
+    <text x="1095" y="394" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#6B6588">copiando…</text>
+  </g>
+
+  <!-- AppendEntries para baixo, ack para cima -->
+  <line x1="830" y1="244" x2="715" y2="334" stroke="#2E2A4A" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="870" y1="244" x2="838" y2="334" stroke="#2E2A4A" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="920" y1="244" x2="956" y2="334" stroke="#2E2A4A" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="960" y1="244" x2="1079" y2="334" stroke="#2E2A4A" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="690" y1="334" x2="805" y2="250" stroke="#1F7A4D" stroke-width="2" marker-end="url(#arrow-green)"/>
+  <line x1="820" y1="334" x2="855" y2="250" stroke="#1F7A4D" stroke-width="2" marker-end="url(#arrow-green)"/>
+  <text x="895" y="300" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#6B6588">AppendEntries ↓ · ack ↑</text>
+
+  <text x="897" y="470" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#1F7A4D">3 de 5 confirmaram → commit</text>
+  <text x="897" y="492" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#6B6588">não precisa esperar os outros dois</text>
+
+  <text x="600" y="532" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#2E2A4A">Sem maioria, sem commit — é isso que protege o dado confirmado.</text>
+</svg>
