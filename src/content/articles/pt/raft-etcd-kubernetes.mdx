@@ -1,0 +1,288 @@
+---
+title: "Raft: como o etcd escolhe um líder e nunca perde um dado confirmado"
+description: "O Kubernetes inteiro confia num caderninho compartilhado: o etcd. Como o Raft elege um líder, replica cada escrita e garante que dado confirmado nunca se perde — com simulação medida em Go."
+category: "kubernetes"
+tags: ["Raft", "etcd", "Kubernetes", "Consenso"]
+difficulty: "advanced"
+lang: "pt"
+pubDate: 2026-12-13
+readingTime: 14
+cover: "/images/articles/raft.jpg"
+featured: false
+translationKey: "raft-etcd"
+---
+
+## A capitã da jangada
+
+Na capa, a Lucy está de pé numa jangada de madeira no meio de um lago calmo, segurando uma bandeirinha, com o Fuji ao fundo. Ao redor dela, a Vivi e uma frota de bichinhos de pelúcia, cada um na sua jangadinha, levantam a mão para votar nela. Repara num detalhe: cada jangada tem um caderninho aberto.
+
+A regra da brincadeira é simples. Só a capitã eleita escreve no caderninho dela primeiro; as outras jangadas copiam, página por página, na mesma ordem. Se a capitã cair na água, as outras votam numa nova — mas só pode ser capitã quem tiver o caderninho mais completo. E uma página só é considerada "oficial" quando a maioria das jangadas já copiou.
+
+Troca as jangadas por servidores e você tem o **Raft**: o algoritmo de consenso que decide quem manda, replica cada escrita e garante que nenhuma página oficial se perde. É ele que roda dentro do **etcd** — e o etcd é o caderninho onde o Kubernetes guarda absolutamente tudo. Se esse caderninho divergir entre as cópias, o cluster inteiro passa a enxergar realidades diferentes. Este artigo é sobre como o Raft impede isso.
+
+## O problema: um caderninho que nunca pode divergir
+
+O Raft resolve um problema clássico chamado **máquina de estados replicada**: várias máquinas executam a mesma sequência de comandos, na mesma ordem, e por isso chegam ao mesmo estado. Se uma cai, as outras continuam de onde ela parou. O coração da ideia é o **log**: uma lista ordenada de entradas (comandos) que precisa ser idêntica em todos os nós.
+
+Parece fácil até a rede entrar na história. Num sistema distribuído, falhas são **parciais**: um nó cai, outro fica lento, a rede parte no meio e cada lado acha que o outro morreu. Não existe "o estado atual do sistema" — cada nó enxerga um pedaço. O consenso é o acordo sobre qual é a sequência oficial de comandos mesmo assim, com nós caindo e mensagens atrasando, duplicando ou sumindo.
+
+É exatamente esse o trabalho do etcd no Kubernetes. Tudo que você cria com `kubectl apply` — Pods, Services, ConfigMaps, Secrets, os Leases que os controllers usam para eleger quem manda — vira escrita no etcd, via kube-apiserver. O apiserver é quase sem estado; quem guarda a verdade do cluster é o etcd. Um cluster de produção roda 3 ou 5 membros de etcd, e o Raft é o que mantém os caderninhos deles idênticos. Quando o etcd perde o quórum, o Kubernetes perde a capacidade de escrever — e é por isso que entender o Raft é entender o ponto mais sensível do cluster.
+
+Um resultado teórico famoso explica por que o Raft tem a cara que tem: num sistema assíncrono, onde mensagens podem atrasar arbitrariamente, é **impossível** garantir consenso determinístico se até um nó puder falhar — é o resultado FLP, de Fischer, Lynch e Paterson. Na prática, isso significa que nenhum algoritmo consegue distinguir perfeitamente "o líder morreu" de "o líder está só demorando". Todo sistema de consenso real faz uma aposta baseada em tempo: se o heartbeat não chegou no prazo, presume-se a morte e elege-se outro.
+
+O desenho do Raft separa as duas preocupações com elegância. A **segurança** — nunca confirmar dois dados diferentes, nunca perder dado confirmado — não depende de relógio nenhum: ela vale mesmo com timeouts absurdos, rede caótica e nós pausados por minutos. O que depende do tempo é a **vivacidade**: o cluster só volta a escrever quando uma eleição consegue terminar, e isso exige que os timeouts sejam maiores que os atrasos reais da rede. Timeout mal calibrado não corrompe dado; ele só deixa o cluster sem líder por mais tempo. Guardar essa distinção evita o erro clássico de "apertar o timeout para ficar mais seguro" — segurança não é o que o timeout compra.
+
+## O caminho de uma escrita no Kubernetes
+
+Vale seguir uma escrita de ponta a ponta, porque é nela que o Raft aparece sem ser chamado pelo nome. Você roda `kubectl apply` num Deployment. O kube-apiserver recebe, autentica, autoriza, valida o objeto — e então precisa gravar. Ele não grava em disco local: ele propõe a escrita ao líder do etcd, que a anexa ao log e replica para a maioria, exatamente como a capitã escreve no caderninho e as outras jangadas copiam. Só quando a maioria confirmou é que o etcd responde "gravado", o apiserver responde ao `kubectl`, e o seu terminal imprime `deployment.apps/web configured`.
+
+A partir daí, o resto do cluster fica sabendo pelo mecanismo de **watch**: controllers, scheduler e kubelets mantêm uma conexão aberta com o apiserver pedindo "me avise de tudo que mudar a partir da revisão X". Cada escrita confirmada no etcd recebe um número de **revisão** crescente, e é esse número que ordena os eventos que o watch entrega. Quando o controller do Deployment recebe o evento, ele cria os ReplicaSets e Pods — que são novas escritas no etcd, novos eventos, até o estado desejado virar estado real.
+
+Repara na cadeia de dependências: sem commit no etcd, não há resposta ao `kubectl`; sem revisão nova, não há evento; sem evento, nenhum controller age. O laço de reconciliação que define o Kubernetes inteiro gira em cima do log replicado. É por isso que um etcd doente se manifesta como um cluster "pensando devagar": tudo continua existindo, mas nada anda.
+
+## Três papéis e um relógio chamado term
+
+Em qualquer instante, cada nó do Raft está num de três papéis:
+
+- **Follower:** o estado normal. Recebe entradas do líder, copia para o próprio log e responde. Não inicia nada;
+- **Candidate:** um follower que cansou de esperar e está pedindo votos para virar líder;
+- **Leader:** o único que recebe escritas dos clientes e replica para os followers. Um por vez, no máximo.
+
+O tempo no Raft não é medido em segundos, e sim em **terms**: números inteiros que só crescem. Cada eleição abre um term novo, e cada term tem no máximo um líder. Toda mensagem carrega o term de quem enviou; se um nó vê um term maior que o dele, ele se atualiza e volta a ser follower na hora. É um relógio lógico que permite a qualquer nó perceber "estou atrasado" sem depender de relógio de parede sincronizado.
+
+A eleição funciona assim: o líder manda **heartbeats** periódicos para os followers — "estou vivo, continuem copiando". Cada follower tem um **election timeout**: se ele passar esse tempo sem ouvir o líder, presume que o líder morreu, vira candidate, incrementa o term, vota em si mesmo e manda **RequestVote** para todos. Quem juntar votos da maioria vira o líder do novo term.
+
+O detalhe genial está no timeout: ele é **sorteado** a cada vez, dentro de uma faixa. Se todos os followers tivessem o mesmo timeout, todos virariam candidates ao mesmo tempo, cada um votaria em si, ninguém teria maioria — o famoso **split vote** — e o cluster ficaria repetindo eleições. Com timeouts aleatórios, quase sempre um nó acorda primeiro, pede votos e ganha antes de os outros acordarem. Se mesmo assim empatar, os timeouts são sorteados de novo e a próxima rodada resolve.
+
+```go
+// O timeout de eleição é sorteado a cada reset: é a randomização que
+// evita que todos os nós virem candidatos ao mesmo tempo (split vote).
+func (n *node) resetElectionTimerLocked() {
+	span := electionMax - electionMin
+	n.electionAt = time.Now().Add(electionMin + time.Duration(n.rng.Int63n(int64(span))))
+}
+```
+
+E cada nó vota **uma única vez por term**. Como dois candidatos precisariam, cada um, de uma maioria de votos no mesmo term — e duas maiorias sempre se cruzam em pelo menos um nó, que só vota uma vez — é impossível eleger dois líderes no mesmo term. A matemática do quórum faz o trabalho pesado; o resto do algoritmo é consequência dela.
+
+Um exemplo concreto amarra as peças. Cluster de 5, líder no term 2. O líder cai. Os quatro followers têm timeouts sorteados de, digamos, 210, 260, 290 e 340 ms. Aos 210 ms, o primeiro acorda, abre o term 3, vota em si e pede votos; os outros três ainda estão dentro do timeout, votam nele, e ele vira líder do term 3 com 4 votos — antes de qualquer outro acordar. Agora imagina o azar: dois followers acordam quase juntos, ambos abrem o term 3, cada um vota em si, e os votos restantes se dividem 2 a 2. Ninguém tem maioria, o term 3 morre sem líder, os timeouts são sorteados de novo e alguém ganha o term 4. O split vote custa um timeout extra de indisponibilidade de escrita — chato, mas raro, e é o preço de não precisar de nenhum coordenador externo para desempatar.
+
+Falta um personagem nessa história: o **nó disruptivo**. Imagine um follower isolado por uma partição: ele não ouve heartbeat nenhum, então dispara eleição atrás de eleição, incrementando o term a cada timeout — 3, 4, 5, 20, 50... Ele nunca ganha, porque está sozinho, mas o term dele só cresce. Quando a rede cura, ele reaparece com um term muito maior que o do líder legítimo. Pela regra "viu term maior, vira follower", o líder se rebaixa, o cluster inteiro para para uma eleição nova — tudo por causa de um nó que não tinha dado novo nenhum. A correção, usada pela implementação do etcd, é o **PreVote**: antes de abrir um term de verdade, o candidato pergunta aos outros "se eu pedisse votos agora, vocês votariam?". Só com maioria de "sim" ele incrementa o term e pede de verdade. O nó isolado nunca passa do PreVote, o term dele não infla, e quando ele volta, volta quieto. É um daqueles detalhes que separam o Raft do artigo do Raft de produção.
+
+## A regra de voto que salva o sistema
+
+Eleger um líder qualquer não basta: o líder precisa ter **todas** as entradas confirmadas. Se um nó atrasado virasse líder, ele sobrescreveria o log dos outros com a versão velha dele — e dado confirmado sumiria. O Raft impede isso com uma restrição na hora de votar: um nó só vota num candidato cujo log esteja **pelo menos tão atualizado quanto o dele**.
+
+"Atualizado" se compara em duas etapas: primeiro o term da última entrada do log (term maior = log mais novo); empatando, o tamanho do log (mais entradas = mais novo). O candidato manda essas duas informações no RequestVote, e cada eleitor decide:
+
+```go
+	// A restrição que salva o sistema: só voto em candidato cujo log
+	// esteja pelo menos tão atualizado quanto o meu. Compara primeiro
+	// o term da última entrada, depois o tamanho do log.
+	myLastTerm := n.lastLogTermLocked()
+	upToDate := m.lastLogTerm > myLastTerm ||
+		(m.lastLogTerm == myLastTerm && m.lastLogIndex >= n.lastLogIndexLocked())
+	if (n.votedFor == -1 || n.votedFor == m.from) && upToDate {
+		n.votedFor = m.from
+		resp.granted = true
+		n.resetElectionTimerLocked()
+	}
+```
+
+Por que isso garante a segurança? Uma entrada confirmada está, por definição, na maioria dos nós. Um candidato precisa de votos da maioria para ganhar. As duas maiorias se cruzam: pelo menos um eleitor tem a entrada confirmada — e esse eleitor só vota em quem tiver log pelo menos tão novo quanto o dele, ou seja, em quem também tem a entrada. Logo, **todo líder eleito já nasce com todas as entradas confirmadas no log**. No artigo original isso se chama *leader completeness*, e é a propriedade que permite a frase do título: dado confirmado nunca se perde.
+
+Repara no contraste com a intuição: o Raft não tenta "recuperar" dados depois da eleição. Ele torna impossível eleger alguém que não os tenha.
+
+## Anatomia do estado: o que precisa sobreviver a um restart
+
+Cada entrada do log carrega três coisas: o **índice** (a posição dela na sequência), o **term** em que foi criada e o **comando** em si — no etcd, a escrita que o apiserver pediu. Índice e term juntos identificam a entrada de forma única no cluster inteiro: se dois nós têm uma entrada com o mesmo índice e o mesmo term, é a mesma entrada, com o mesmo comando, e tudo antes dela também coincide. É essa identidade que o log matching explora.
+
+O estado de cada nó se divide em duas gavetas, e a divisão não é cosmética:
+
+| Estado | Persiste em disco? | Por quê |
+|---|---|---|
+| `currentTerm` | Sim | Esquecer o term permitiria votar de novo num term já encerrado |
+| `votedFor` | Sim | Votar duas vezes no mesmo term pode eleger dois líderes |
+| O log | Sim | É o dado; ack sem persistir é promessa falsa |
+| `commitIndex` | Não | É reconstruído a partir do líder após o restart |
+| `nextIndex` / `matchIndex` | Não | São estado do líder, recalculados a cada eleição |
+
+O `votedFor` persistente merece destaque, porque é o erro que todo mundo cometeria: se um nó vota, cai, reinicia esquecendo o voto e vota de novo em outro candidato no mesmo term, dois candidatos podem juntar maioria e o cluster elege dois líderes — exatamente o que a matemática do quórum deveria impedir. A garantia "um voto por term" só vale se o voto sobreviver ao restart. Na simulação deste artigo, o nó que reinicia mantém term, voto e log em memória, imitando o disco; no etcd real, é o WAL que guarda essas três coisas, e é por isso que fsync aparece em toda conversa séria sobre etcd.
+
+## Replicação: AppendEntries, log matching e commit
+
+Com um líder eleito, a escrita segue um caminho só. O cliente manda o comando ao líder; o líder anexa a entrada ao próprio log e a replica para os followers com a RPC **AppendEntries** — a mesma RPC que serve de heartbeat quando não há entradas novas. Cada AppendEntries carrega, além das entradas, a posição imediatamente anterior a elas: `prevLogIndex` e `prevLogTerm`.
+
+É essa dupla que impõe a propriedade de **log matching**: o follower só aceita as entradas se tiver, na posição `prevLogIndex`, uma entrada com o term `prevLogTerm`. Se não tiver — porque está atrasado ou porque o log dele divergiu — ele recusa, e o líder recua uma posição e tenta de novo, até achar o ponto onde os logs coincidem. A partir dali, o follower apaga a cauda divergente e copia a do líder. Como entradas confirmadas estão em todos os líderes futuros, a cauda apagada só contém entradas que nunca foram confirmadas. Na prática, implementações mandam uma dica de conflito para o líder recuar direto até o início do term divergente, em vez de voltar de um em um.
+
+Quando a maioria dos nós já tem a entrada, o líder avança o **commitIndex** até ela: a entrada está confirmada, pode ser aplicada à máquina de estados e respondida ao cliente. O próximo heartbeat avisa os followers do novo commitIndex, e eles aplicam também.
+
+```go
+// O commit só avança até um índice que a maioria já tem — e, pela
+// regra do Raft, só contando entradas do term atual do líder.
+func (n *node) advanceCommitLocked() {
+	majority := (len(n.peers)+1)/2 + 1
+	for idx := n.lastLogIndexLocked(); idx > n.commitIndex; idx-- {
+		if n.log[idx].term != n.currentTerm {
+			continue
+		}
+		count := 1 // o próprio líder
+		for _, p := range n.peers {
+			if n.matchIndex[p] >= idx {
+				count++
+			}
+		}
+		if count >= majority {
+			n.commitIndex = idx
+			n.broadcastAppendLocked() // avisa os followers do novo commit
+			return
+		}
+	}
+}
+```
+
+O `continue` ali no meio é uma sutileza famosa: o líder **só confirma por contagem entradas do term atual dele**. Entradas de terms anteriores são confirmadas indiretamente, quando uma entrada do term atual acima delas confirma. Contar réplicas de uma entrada velha poderia confirmar algo que um líder futuro ainda sobrescreveria — o artigo do Raft traz um contraexemplo inteiro sobre isso. É também por isso que todo líder novo, ao assumir, anexa uma entrada **no-op** vazia: ela confirma de uma vez tudo que veio antes. O etcd faz exatamente isso.
+
+Por baixo dos panos, o líder mantém dois números por follower: o **nextIndex**, a próxima posição que ele vai tentar enviar para aquele follower, e o **matchIndex**, a maior posição que aquele follower já confirmou ter. É o matchIndex de todo mundo que alimenta a conta do commit que você viu no código. Quando um follower fica para trás — reiniciou, travou, perdeu mensagens — o nextIndex dele recua até o ponto de coincidência e depois avança em bloco, com o AppendEntries carregando quantas entradas couberem. Na prática, o etcd ainda agrupa várias propostas dos clientes num único AppendEntries (**batching**): em vez de uma ida e volta por escrita, ele junta as que chegaram numa janelinha de tempo e replica tudo de uma vez, trocando um pouquinho de latência por muito mais vazão. É assim que um cluster de etcd saudável sustenta milhares de escritas por segundo mesmo pagando fsync em cada uma.
+
+![Eleição e replicação: um líder eleito replica o log e o commit acontece por maioria](/images/articles/raft-eleicao.svg)
+
+### E se o líder cair no meio de uma escrita?
+
+Essa é a pergunta que todo mundo faz, e a resposta tem três casos, um para cada destino possível da entrada:
+
+1. **A entrada já tinha confirmado** (maioria copiou, commitIndex avançou): ela está no log de todo líder futuro, pela regra de voto. O cliente pode até não ter recebido a resposta — a conexão caiu junto com o líder —, mas o dado está lá. É por isso que clientes de etcd e o apiserver tratam escrita com retry idempotente sempre que possível: "não sei se gravou" é um estado real;
+2. **A entrada replicou para alguns, mas não confirmou:** ela pode ou não estar no log do próximo líder. Se o novo líder a tiver, ela confirma indiretamente quando a primeira entrada do term novo (o no-op) confirmar. Se não tiver, ela é sobrescrita e some. O cliente nunca recebeu confirmação, então nenhum dos dois desfechos quebra promessa alguma;
+3. **A entrada só existia no líder que caiu:** some com ele. De novo, sem confirmação ao cliente, sem promessa quebrada.
+
+O fio condutor é a fronteira do commit: acima dela, garantia absoluta; abaixo, a entrada é uma intenção que o próximo líder pode adotar ou descartar. Todo o desenho do Raft — voto restrito, commit por maioria, regra do term atual — existe para que essa fronteira nunca ande para trás.
+
+## Quórum na prática: 3, 5, 7 — e por que par não ajuda
+
+A matemática do quórum é curta e manda em tudo:
+
+| Membros | Maioria | Falhas toleradas |
+|---|---|---|
+| 1 | 1 | 0 |
+| 3 | 2 | 1 |
+| 4 | 3 | 1 |
+| 5 | 3 | 2 |
+| 6 | 4 | 2 |
+| 7 | 4 | 3 |
+
+Repara que número par não compra nada: um cluster de 4 precisa de 3 para confirmar — tolera 1 falha, igual ao de 3, mas com um nó a mais para dar problema. Um de 6 tolera 2, igual ao de 5. Por isso etcd se roda em 3 ou 5: 3 para a maioria dos clusters, 5 quando você quer sobreviver a duas falhas simultâneas (por exemplo, perder uma zona de disponibilidade inteira sem perder o quórum). Acima de 7, o custo de replicar para todo mundo e a chance de algum membro estar lento comem o benefício.
+
+Três consequências práticas dessa matemática:
+
+- **Latência de escrita é ida e volta até a maioria.** O líder não espera todos os followers, só os mais rápidos que fecham a maioria. Num cluster de 5 espalhado por zonas, a escrita custa o RTT até o segundo follower mais rápido — mais o tempo de gravar no disco;
+- **Disco faz parte do consenso.** Antes de responder o ack, o follower precisa persistir a entrada no WAL com `fsync`; se ele confirmasse só em memória e caísse, a "maioria" seria mentira. Disco lento no etcd não é detalhe de performance: é latência de escrita do cluster inteiro e, no limite, eleição espúria porque o heartbeat atrasa atrás do fsync;
+- **Heartbeat e election timeout são um par.** No etcd, os padrões são heartbeat a cada 100 ms e election timeout de 1000 ms. Timeout curto demais, e qualquer soluço de rede ou pausa de GC dispara eleição sem necessidade — durante a eleição, ninguém escreve. Timeout longo demais, e a recuperação de uma queda real demora. A faixa de 1 segundo é o equilíbrio que a prática consagrou para redes locais; entre regiões, os dois valores precisam crescer juntos.
+
+Um desenho comum em nuvem deixa a matemática visível: 3 membros, um em cada zona de disponibilidade. Perder uma zona inteira derruba 1 membro e o cluster segue com quórum de 2 — escreve normalmente, só sem margem para outra falha. Com 5 membros distribuídos 2+2+1 pelas zonas, perder a zona maior derruba 2 e ainda sobram 3: quórum mantido com folga. Já 3 membros todos na mesma zona é o desenho que transforma manutenção de datacenter em incidente de cluster. A pergunta certa ao dimensionar não é "quantos nós", e sim "quais falhas simultâneas eu quero sobreviver — e elas são independentes de verdade?".
+
+## Partição de rede: a minoria para de propósito
+
+O cenário que separa consenso de verdade de replicação ingênua é a **partição de rede**: o cluster de 5 se parte em 2 de um lado e 3 do outro, sem que ninguém tenha caído.
+
+O lado com 3 elege um líder novo, com term maior, e continua confirmando escritas normalmente. O lado com 2 tem um problema curioso: o líder velho continua se achando líder — ele não tem como saber que foi deposto. Ele aceita escritas, anexa ao log local, replica para o único follower ao alcance dele... e nunca confirma nada, porque 2 não é maioria. O cliente que escrever nesse lado fica esperando (ou recebe timeout), e o commitIndex fica parado.
+
+Implementações de produção ainda dão um passo a mais: o **check quorum**. Se o líder passar um election timeout inteiro sem ouvir a maioria dos followers, ele se rebaixa sozinho, em vez de continuar se achando líder e aceitando escritas condenadas. O cliente recebe erro rápido e pode tentar outro membro, em vez de esperar um timeout longo pendurado num líder que já não manda em nada. Na simulação mais abaixo eu não implementei o check quorum de propósito — queria mostrar o comportamento cru do algoritmo, com o líder isolado aceitando a escrita e nunca confirmando. No etcd real, ele teria se rebaixado e recusado a escrita na porta.
+
+Isso não é um defeito: é a escolha **CP** do teorema CAP em ação. Diante da partição, o Raft prefere parar de confirmar escritas a correr o risco de confirmar dois dados diferentes nos dois lados. Quando a rede cura, o líder velho enxerga o term maior, volta a ser follower, e as entradas não confirmadas dele são sobrescritas pelo log da maioria — elas nunca existiram oficialmente, e nenhum cliente recebeu confirmação delas.
+
+![Partição de rede: a maioria de 3 continua confirmando, a minoria de 2 para](/images/articles/raft-quorum.svg)
+
+Para o Kubernetes, a tradução é direta: se o etcd perder o quórum — por queda de membros ou partição — o kube-apiserver para de aceitar escrita e as leituras consistentes falham. Os pods que já estão rodando continuam rodando (o kubelet não precisa do etcd para manter o que já existe), mas nada novo é criado, nada é reagendado, nenhum controller consegue gravar estado. É um cluster congelado, não um cluster morto — e a diferença importa na hora do incidente.
+
+## Mudança de membros sem quebrar o quórum
+
+Trocar um membro do etcd parece trivial e é um campo minado: se você trocar dois de três membros de uma vez, por um instante existem duas configurações cujas maiorias não se cruzam — e dois líderes podem confirmar coisas diferentes. A regra de ouro é **mudar um membro por vez**: cada configuração intermediária compartilha maioria com a anterior e com a seguinte, então o quórum nunca se parte. É assim que o etcd opera a reconfiguração no dia a dia: adiciona um, espera sincronizar, remove o velho, um passo de cada vez.
+
+Desde a versão 3.4, o etcd tem ainda os **learner members**: um membro novo entra como aprendiz — recebe a replicação e copia o log, mas **não vota e não conta para o quórum**. Só depois de alcançar o líder ele é promovido a membro votante. Isso resolve o problema clássico de adicionar um nó vazio a um cluster de 3: sem learner, o nó novo entraria votando sem ter dado nenhum, e a queda de um membro antigo durante a sincronização derrubaria o quórum. Com learner, o cluster continua tolerando a mesma falha de sempre enquanto o novato copia o caderninho.
+
+A promoção do learner também é vigiada: o etcd só promove quando o aprendiz está praticamente alcançado, com o log a uma distância pequena do líder. Se o learner estiver num disco lento ou numa rede ruim e nunca alcançar, ele fica como aprendiz para sempre — inofensivo para o quórum, mas também inútil como substituto. Operacionalmente, learner que não promove é sintoma: investigue o nó novo antes de remover o antigo, porque remover o antigo contando com um substituto que não acompanha o ritmo é como se transforma manutenção planejada em perda de quórum.
+
+O artigo original do Raft descreve uma solução mais geral para reconfiguração, o **joint consensus**: durante a transição, decisões exigem maioria da configuração velha **e** da nova ao mesmo tempo, o que permite trocar vários membros de uma vez sem abrir brecha. É elegante, mas adiciona estados intermediários que precisam sobreviver a quedas no meio da troca. A troca um a um que o etcd pratica é o caso simples e seguro dessa ideia: como cada passo muda um único membro, as maiorias de configurações vizinhas sempre se cruzam, e o mesmo efeito é alcançado sem máquina de estados extra. Quando você for operar um etcd, a regra prática continua sendo a mesma: um membro por vez, esperando sincronizar entre os passos.
+
+## Snapshots, compactação e leituras linearizáveis
+
+O log não pode crescer para sempre. Periodicamente, o etcd tira um **snapshot** do estado atual, compacta o log até ali e descarta as entradas antigas. Um follower muito atrasado — ou um membro novo — não precisa replayar milhões de entradas: recebe o snapshot e continua do ponto onde ele termina. O snapshot também é a unidade de backup: `etcdctl snapshot save` guarda o estado inteiro num arquivo, e o restore reconstrói um cluster a partir dele. Backup de etcd sem teste de restore é só um arquivo otimista; teste o caminho de volta antes de precisar dele.
+
+Vale separar duas camadas que costumam se confundir. O Raft cuida do **log**: a sequência ordenada de comandos confirmada pela maioria. Por cima dele, o etcd mantém uma **MVCC** (multi-version concurrency control): cada chave guarda seu histórico de versões, carimbado pela revisão em que mudou. É essa camada que permite ao watch entregar "tudo que mudou desde a revisão X" e ao apiserver responder leituras consistentes num ponto do passado recente. O log é o mecanismo de acordo; a MVCC é o banco de dados que o acordo alimenta. Quando o snapshot compacta o log, ele está, na prática, dizendo: "o estado até a revisão tal já está materializado na MVCC, o caminho até aqui pode ser esquecido".
+
+A compactação tem um efeito colateral que todo operador de Kubernetes já viu sem saber o nome: se um watch ficar para trás a ponto de pedir eventos a partir de uma revisão que já foi compactada, o etcd responde que a revisão foi compactada e o cliente precisa **relistar** tudo e recomeçar o watch do estado atual. É o famoso ciclo de relist que aparece nos logs de controllers quando o apiserver ou o etcd passam por um período de lentidão. Não é erro do etcd: é o preço de não guardar o histórico para sempre, e o protocolo foi desenhado para se recuperar disso sozinho.
+
+Leitura também tem pegadinha. Ler direto de um follower é rápido, mas ele pode estar atrasado — você leria um passado que já foi sobrescrito. Para leitura **linearizável** (enxergar tudo que já foi confirmado antes dela), o etcd usa o **ReadIndex**: o líder confirma que ainda é líder perante a maioria, anota o commitIndex atual e só responde quando o estado local já aplicou até ali. Custa uma ida à maioria, sem escrever no log. A alternativa, **lease read**, confia que o líder continua líder por uma janela de tempo e lê localmente — mais rápido, mas troca a garantia por confiança no relógio. E existe a leitura serializável, que pode vir atrasada em troca de velocidade: é a opção certa para quem prefere resposta rápida a resposta fresquíssima, desde que saiba que escolheu isso.
+
+O ReadIndex merece o passo a passo, porque ele resolve um problema sutil: um líder deposto por partição pode continuar se achando líder e responder leituras com dado velho, sem saber que o mundo andou. O protocolo fecha essa brecha em quatro tempos: o líder anota o commitIndex atual; manda um heartbeat para a maioria e espera os acks, provando que ainda é o líder do term vigente; espera o estado local aplicar até o commitIndex anotado; e só então lê e responde. Se ele tiver sido deposto, o heartbeat não junta maioria — ou volta com um term maior — e a leitura falha em vez de mentir. O custo é uma ida e volta à maioria por leitura linearizável, sem tocar o log. É o mesmo preço de uma escrita, sem a escrita: consistência forte nunca é de graça, nem para ler.
+
+## Por que Raft, e não Paxos?
+
+Quem estuda consenso esbarra primeiro no **Paxos**, o algoritmo clássico de Leslie Lamport. O Paxos funciona — está por trás de sistemas enormes —, mas é notoriamente difícil de entender e, pior, de implementar por completo: o artigo original descreve como concordar sobre **um** valor, e transformar isso num log replicado de produção exige uma pilha de decisões que cada equipe tomava do seu jeito. O Raft, publicado em 2014 por Diego Ongaro e John Ousterhout, nasceu com o objetivo declarado de ser **compreensível**: um líder forte que concentra as decisões, um log que só cresce na direção do líder para os followers, e o problema decomposto em eleição, replicação e segurança, cada um com suas regras explícitas.
+
+A aposta deu certo. Além do etcd, o Raft ou variantes dele aparecem no Consul, no TiKV, no CockroachDB e em boa parte dos bancos distribuídos modernos. Não porque seja mais poderoso que o Paxos — em garantias, eles se equivalem —, mas porque uma equipe consegue implementar, revisar e operar um Raft sem precisar de um doutorado em métodos formais. Num sistema cujo trabalho é nunca perder dado confirmado, ser compreensível é uma propriedade de segurança.
+
+## Demonstração medida: um Raft de verdade em Go
+
+Teoria sem medição é propaganda, então implementei um Raft mínimo, mas honesto, em Go: 5 nós em processo, mensagens por canais com atraso sorteado de 1 a 3 ms (uma rede local otimista), heartbeat de 50 ms e election timeout sorteado entre 150 e 300 ms — a mesma proporção do etcd, em escala menor. Eleição com restrição de voto, AppendEntries com log matching e dica de conflito, commit por maioria com a regra do term atual e no-op de abertura: tudo que o artigo descreveu, sem atalhos. O cenário roda em seis atos: eleição inicial, 100 escritas, morte do líder, retorno do nó, partição 2×3 e cura da partição.
+
+Ambiente: Go 1.25.5, CPU AMD EPYC 9D25, três rodadas completas do cenário.
+
+| Ato | O que aconteceu | Medido (3 rodadas) |
+|---|---|---|
+| Eleição inicial | 5 nós sobem, um vira líder | 185–226 ms |
+| 100 escritas | todas confirmadas por maioria | 390–397 ms no total; latência média ~4,0 ms, p95 ~4,9 ms |
+| Morte do líder | novo líder eleito | 165–194 ms após a queda |
+| Primeira escrita pós-queda | confirmada pelo novo líder | 171–201 ms desde a queda |
+| Nó morto reinicia | volta como follower e alcança o cluster | 45–50 ms |
+| Partição 2×3 | maioria confirma 20/20 escritas | minoria: 0 confirmadas em 600 ms de espera |
+| Cura da partição | logs convergem, escrita da minoria some | 7–52 ms; log final idêntico nos 5 nós |
+
+A estrutura do programa espelha o artigo: cada nó é uma goroutine com seu estado protegido por mutex, a "rede" é um transporte que entrega mensagens com atraso sorteado e sabe partir e curar o cluster, e o cenário é um roteiro que mata, revive e isola nós medindo cada ato com relógio de verdade. Os três trechos de código que você viu ao longo do texto — timeout sorteado, restrição de voto e avanço do commit — são literalmente os do programa que rodou, sem edição cosmética. Se quiser reproduzir, é um único `main.go` sem dependências: `go run .` imprime os seis atos com os tempos da sua máquina.
+
+Três leituras desses números. Primeiro: a latência de escrita (~4 ms) é, como prometido, uma ida e volta até a maioria — com atrasos de 1 a 3 ms por mensagem, não tinha como ser muito diferente, e o p95 colado na média mostra que esperar só os followers mais rápidos amortece o rabo da distribuição. Segundo: o tempo de recuperação de uma queda (165–194 ms) é dominado pelo election timeout sorteado — é ele, e não a votação, que manda no relógio. No etcd real, com timeout de 1000 ms, espere algo da ordem de 1 segundo para o cluster voltar a escrever depois de perder o líder. Terceiro: na partição, o líder isolado aceitou a escrita no log local (104 entradas) mas o commitIndex ficou parado em 103 — e, depois da cura, essa entrada simplesmente não existia mais no log final de 124 entradas, idêntico nos cinco nós. Nenhuma escrita confirmada se perdeu em nenhum ato; a única que sumiu foi a que nunca foi confirmada.
+
+E o que a simulação **não** mostra, para não vender gato por lebre: não há disco nem fsync (no etcd real, eles são parte relevante da latência de escrita), não há TLS nem autenticação entre membros, a rede simulada atrasa mas nunca perde nem duplica mensagens, e não existe a camada MVCC por cima do log. Os tempos absolutos, portanto, são otimistas em relação a um etcd de produção. O que a simulação prova é o comportamento: eleição, commit por maioria, minoria que não confirma, convergência depois da cura — e que os tempos de recuperação são governados pelo election timeout, não pela votação. Para os números do seu cluster, a fonte certa são as métricas do próprio etcd, em especial a latência de fsync do WAL e a duração das propostas.
+
+## Armadilhas práticas no Kubernetes
+
+1. **Perder quórum congela o cluster:** com 3 membros e 2 fora, o apiserver não escreve. Pods rodando continuam, mas nada novo nasce. Monitore a saúde dos membros do etcd como você monitora o próprio cluster — porque ela é o cluster;
+2. **Disco lento vira eleição:** WAL com fsync lento atrasa ack e heartbeat; o follower conclui que o líder morreu e dispara eleição. SSD rápido e dedicado para o etcd não é luxo, é requisito de consenso;
+3. **Cluster grande demais:** 7 membros toleram 3 falhas, mas cada escrita replica para mais gente e a eleição fica mais lenta. Para quase todo mundo, 3 ou 5 é o ponto certo — e nunca número par;
+4. **Timeout fora de escala:** election timeout de 1000 ms assume rede local. Membros espalhados por regiões com latência alta precisam de heartbeat e timeout maiores, juntos, ou o cluster vive em eleição;
+5. **Trocar membros na pressa:** um por vez, esperando sincronizar, usando learner quando disponível. Dois de uma vez é como se perde um cluster saudável;
+6. **Backup sem restore testado:** snapshot salvo não é backup, é esperança. Restaure num ambiente descartável de tempos em tempos e confirme que o cluster sobe.
+
+7. **Relógio de parede muito torto:** o Raft em si não depende de relógio sincronizado — terms são lógicos —, mas leases, certificados e o lease read dependem. NTP saudável nos nós do etcd evita uma classe inteira de sintomas estranhos;
+8. **Achar que follower lê de graça:** leitura serializável num follower atrasado devolve passado sem avisar. Se o seu cliente precisa do dado fresco, peça leitura linearizável e pague a ida à maioria.
+
+## Resumo em uma página
+
+| Conceito | Em uma frase |
+|---|---|
+| **Term** | Relógio lógico: cada eleição abre um term novo, com no máximo um líder |
+| **Election timeout sorteado** | Evita split vote fazendo um nó acordar antes dos outros |
+| **PreVote** | Impede nó isolado de inflar o term e derrubar o líder ao voltar |
+| **Voto restrito** | Só vota em candidato com log atualizado; todo líder nasce completo |
+| **AppendEntries** | Replica entradas e serve de heartbeat; log matching garante a ordem |
+| **Commit** | Entrada vale quando a maioria tem a cópia; nunca anda para trás |
+| **Quórum** | 3 ou 5 membros; número par não tolera falha a mais |
+| **Partição** | Maioria continua, minoria para — escolha CP |
+| **Learner** | Membro novo copia sem votar até alcançar o líder |
+| **Snapshot** | Compacta o log e serve de backup e de atalho para quem está atrasado |
+| **ReadIndex** | Leitura linearizável prova liderança perante a maioria antes de responder |
+
+## Conclusão
+
+Volta para a capa: a Lucy de bandeirinha na jangada, a Vivi e os bichinhos de mão levantada, cada um com seu caderninho. O Raft inteiro está naquela cena. Vota-se numa capitã, e só pode ser capitã quem tiver o caderninho mais completo — por isso nenhuma página oficial se perde. Só a capitã escreve primeiro, as outras copiam na ordem, e página só é oficial quando a maioria copiou. Se a frota se partir no lago, o lado maior continua a viagem e o menor espera, sem inventar páginas próprias. E quando a capitã cai na água, o timeout sorteado garante que uma nova seja eleita rápido, sem empate.
+
+Da próxima vez que um `kubectl apply` responder em milissegundos, lembra do caminho: sua escrita virou uma entrada de log, foi copiada para a maioria dos membros do etcd, confirmada — e a partir daí, nem queda, nem partição, nem eleição nova conseguem desfazê-la. É essa a promessa que sustenta o Kubernetes inteiro, escrita num caderninho que cinco jangadas mantêm idêntico.
+
+## Referências
+
+- [Raft — In Search of an Understandable Consensus Algorithm (Ongaro & Ousterhout, 2014)](https://raft.github.io/raft.pdf)
+- [Raft — site do algoritmo, com visualizações e implementações](https://raft.github.io/)
+- [etcd — FAQ: tamanho do cluster, quórum e tolerância a falhas](https://etcd.io/docs/v3.5/faq/)
+- [etcd — Tuning: heartbeat, election timeout e disco](https://etcd.io/docs/v3.5/tuning/)
+- [etcd — Learner members](https://etcd.io/docs/v3.5/learning/design-learner/)
+- [Kubernetes — Operating etcd clusters](https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/)

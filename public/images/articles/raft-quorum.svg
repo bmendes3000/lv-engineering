@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" role="img" aria-label="Partição de rede no Raft: a maioria de 3 nós continua confirmando escritas e a minoria de 2 para">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#2E2A4A"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="560" fill="#F7F5FC"/>
+  <text x="30" y="38" font-family="system-ui, sans-serif" font-size="20" font-weight="700" fill="#2E2A4A">Partição de rede: a maioria continua, a minoria para</text>
+  <text x="30" y="62" font-family="system-ui, sans-serif" font-size="14" fill="#6B6588">Cluster de 5 nós partido em 2 + 3. Só o lado com maioria (3) confirma escritas.</text>
+
+  <!-- ===== minoria ===== -->
+  <rect x="40" y="100" width="440" height="340" rx="14" fill="none" stroke="#B42318" stroke-width="2" stroke-dasharray="8 6"/>
+  <text x="260" y="132" text-anchor="middle" font-family="system-ui, sans-serif" font-size="16" font-weight="700" fill="#B42318">minoria · 2 nós</text>
+
+  <g>
+    <circle cx="180" cy="164" r="7" fill="#FBD5D5" stroke="#B42318" stroke-width="1.5"/>
+    <circle cx="230" cy="164" r="7" fill="#FBD5D5" stroke="#B42318" stroke-width="1.5"/>
+    <circle cx="280" cy="164" r="7" fill="#FBD5D5" stroke="#B42318" stroke-width="1.5"/>
+    <rect x="140" y="170" width="240" height="92" rx="10" fill="#FBD5D5" stroke="#B42318" stroke-width="2"/>
+    <text x="260" y="206" text-anchor="middle" font-family="system-ui, sans-serif" font-size="16" font-weight="700" fill="#B42318">etcd-0 · líder velho</text>
+    <text x="260" y="230" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" fill="#B42318">term 2 — ainda se acha líder</text>
+    <text x="260" y="250" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#B42318">escreve no log local…</text>
+  </g>
+  <line x1="260" y1="262" x2="260" y2="292" stroke="#2E2A4A" stroke-width="2" marker-end="url(#arrow)"/>
+  <g>
+    <rect x="170" y="298" width="180" height="64" rx="10" fill="#EDEBF2" stroke="#9A94B0" stroke-width="1.5"/>
+    <text x="260" y="326" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#6B6588">etcd-1 · follower</text>
+    <text x="260" y="348" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#6B6588">copia, mas são só 2 de 5</text>
+  </g>
+  <text x="260" y="398" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#B42318">NUNCA confirma: 2 não é maioria</text>
+  <text x="260" y="422" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#6B6588">commitIndex parado · cliente espera</text>
+
+  <!-- ===== parede da partição ===== -->
+  <line x1="600" y1="100" x2="600" y2="440" stroke="#B42318" stroke-width="3" stroke-dasharray="10 8"/>
+  <circle cx="600" cy="270" r="26" fill="#F7F5FC" stroke="#B42318" stroke-width="2"/>
+  <text x="600" y="280" text-anchor="middle" font-family="system-ui, sans-serif" font-size="24" font-weight="700" fill="#B42318">✕</text>
+  <text x="600" y="330" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#B42318">rede</text>
+  <text x="600" y="348" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#B42318">partida</text>
+
+  <!-- ===== maioria ===== -->
+  <rect x="720" y="100" width="440" height="340" rx="14" fill="none" stroke="#1F7A4D" stroke-width="2" stroke-dasharray="8 6"/>
+  <text x="940" y="132" text-anchor="middle" font-family="system-ui, sans-serif" font-size="16" font-weight="700" fill="#1F7A4D">maioria · 3 nós</text>
+
+  <g>
+    <circle cx="860" cy="164" r="7" fill="#F6D9A8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="910" cy="164" r="7" fill="#F6D9A8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="960" cy="164" r="7" fill="#F6D9A8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <rect x="820" y="170" width="240" height="92" rx="10" fill="#F6D9A8" stroke="#2E2A4A" stroke-width="2"/>
+    <text x="940" y="206" text-anchor="middle" font-family="system-ui, sans-serif" font-size="16" font-weight="700" fill="#2E2A4A">etcd-2 · líder novo</text>
+    <text x="940" y="230" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" fill="#2E2A4A">term 3 — eleito pelos 3</text>
+    <text x="940" y="250" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#1F7A4D">✓ escritas confirmadas</text>
+  </g>
+  <line x1="890" y1="262" x2="855" y2="292" stroke="#2E2A4A" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="990" y1="262" x2="1025" y2="292" stroke="#2E2A4A" stroke-width="2" marker-end="url(#arrow)"/>
+  <g>
+    <rect x="765" y="298" width="180" height="64" rx="10" fill="#D9F0E2" stroke="#1F7A4D" stroke-width="1.5"/>
+    <text x="855" y="326" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#2E2A4A">etcd-3 · follower</text>
+    <text x="855" y="348" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#1F7A4D">✓ ack</text>
+  </g>
+  <g>
+    <rect x="935" y="298" width="180" height="64" rx="10" fill="#D9F0E2" stroke="#1F7A4D" stroke-width="1.5"/>
+    <text x="1025" y="326" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#2E2A4A">etcd-4 · follower</text>
+    <text x="1025" y="348" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#1F7A4D">✓ ack</text>
+  </g>
+  <text x="940" y="398" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#1F7A4D">3 de 5 = quórum: o cluster vive</text>
+  <text x="940" y="422" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#6B6588">quando a rede volta, a minoria copia daqui</text>
+
+  <text x="600" y="492" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#2E2A4A">É a escolha CP: prefere parar de escrever a confirmar dois dados diferentes.</text>
+  <text x="600" y="520" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#6B6588">A escrita não confirmada da minoria é sobrescrita quando a partição cura — ela nunca existiu.</text>
+</svg>
