@@ -68,7 +68,7 @@ Se o Control Plane é o cérebro, os Worker Nodes são as mãos. Cada nó é uma
 
 Agora vamos ver a jornada completa de um pedido. Você escreve o manual (um YAML) e roda `kubectl apply -f deployment.yaml`. O que acontece, passo a passo:
 
-![Fluxo de criação de um Pod: do kubectl ao Pod rodando](/lv-engineering/images/articles/k8s-fluxo-criacao.svg)
+![Fluxo de criação de um Pod: do kubectl ao Pod rodando](/images/articles/k8s-fluxo-criacao.svg)
 
 1. **Você entrega o manual ao porteiro.** O `kubectl` manda o YAML para o API Server.
 2. **O porteiro valida e anota.** O API Server confere o pedido e grava o estado desejado no etcd: "quero 3 cópias dessa aplicação".
@@ -83,7 +83,7 @@ Repare no detalhe mais importante: ninguém mandou o kubelet fazer nada diretame
 
 Montar o pod é metade da história. A outra metade é: como alguém de fora chega até ele? E como um pod fala com o outro? Vamos seguir uma requisição de verdade, de ponta a ponta:
 
-![Fluxo de tráfego: do usuário até o Pod](/lv-engineering/images/articles/k8s-fluxo-trafego.svg)
+![Fluxo de tráfego: do usuário até o Pod](/images/articles/k8s-fluxo-trafego.svg)
 
 1. **O usuário bate na porta.** A requisição chega ao cluster, geralmente por um **Ingress** (que entende HTTP e roteia por domínio e caminho) ou por um LoadBalancer.
 2. **O Service é o endereço fixo.** O pod tem um IP que muda toda vez que ele é recriado — seria impossível decorar. O **Service** resolve isso: ele tem um IP virtual estável e uma lista atualizada de quais pods estão por trás dele.
@@ -108,7 +108,7 @@ A cidade cresceu e a placa ficou pequena? O Kubernetes escala sozinho, em duas d
 
 Chegou a hora de trocar a versão da aplicação. O medo de todo mundo é o mesmo: "e se a atualização derrubar tudo?" É aqui que entra o **rolling update**, o jeito do Kubernetes trocar as peças sem desmontar a cidade:
 
-![Rolling update: trocando os Pods um de cada vez](/lv-engineering/images/articles/k8s-rolling-update.svg)
+![Rolling update: trocando os Pods um de cada vez](/images/articles/k8s-rolling-update.svg)
 
 O Deployment não apaga tudo e começa do zero. Ele faz assim:
 
