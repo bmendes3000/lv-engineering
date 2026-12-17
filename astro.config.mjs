@@ -3,11 +3,8 @@ import mdx from '@astrojs/mdx';
 import sitemap from '@astrojs/sitemap';
 
 export default defineConfig({
-  site: 'https://bmendes3000.github.io',
-  // O site é servido em bmendes3000.github.io/lv-engineering/ até o
-  // domínio lvengineering.io entrar no ar. Quando o domínio estiver ativo,
-  // trocar site para https://lvengineering.io e remover esta linha.
-  base: '/lv-engineering',
+  site: 'https://lvengineering.is-a.dev',
   integrations: [mdx(), sitemap()],
   trailingSlash: 'always',
+  // Português vive na raiz, sem prefixo /pt/; inglês em /en/.
 });

@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" role="img" aria-label="Fluxo de tráfego até o Pod no Kubernetes">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#2E2A4A"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="560" fill="#F7F5FC"/>
+  <text x="30" y="38" font-family="system-ui, sans-serif" font-size="20" font-weight="700" fill="#2E2A4A">Do usuário até o Pod</text>
+  <text x="30" y="62" font-family="system-ui, sans-serif" font-size="14" fill="#6B6588">A requisição entra, acha o endereço fixo e é entregue ao pod certo.</text>
+
+  <!-- row 1: 5 boxes -->
+  <g>
+    <circle cx="90" cy="94" r="7" fill="#F6D9A8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="150" cy="94" r="7" fill="#F6D9A8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="210" cy="94" r="7" fill="#F6D9A8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <rect x="55" y="100" width="190" height="122" rx="10" fill="#F6D9A8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <text x="150" y="140" text-anchor="middle" font-family="system-ui, sans-serif" font-size="16" font-weight="700" fill="#2E2A4A">Usuário</text>
+    <text x="150" y="168" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#2E2A4A">faz a requisição</text>
+  </g>
+  <line x1="245" y1="155" x2="276" y2="155" stroke="#2E2A4A" stroke-width="2" marker-end="url(#arrow)"/>
+  <g>
+    <circle cx="315" cy="94" r="7" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="375" cy="94" r="7" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="435" cy="94" r="7" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <rect x="280" y="100" width="190" height="122" rx="10" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <text x="375" y="140" text-anchor="middle" font-family="system-ui, sans-serif" font-size="16" font-weight="700" fill="#2E2A4A">Ingress</text>
+    <text x="375" y="168" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#2E2A4A">roteia por domínio</text>
+    <text x="375" y="186" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#2E2A4A">e caminho (HTTP)</text>
+  </g>
+  <text x="150" y="246" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-style="italic" fill="#6B6588">ou direto por um LoadBalancer</text>
+  <line x1="470" y1="155" x2="501" y2="155" stroke="#2E2A4A" stroke-width="2" marker-end="url(#arrow)"/>
+  <g>
+    <circle cx="540" cy="94" r="7" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="600" cy="94" r="7" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="660" cy="94" r="7" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <rect x="505" y="100" width="190" height="122" rx="10" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <text x="600" y="140" text-anchor="middle" font-family="system-ui, sans-serif" font-size="16" font-weight="700" fill="#2E2A4A">Service</text>
+    <text x="600" y="168" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#2E2A4A">endereço fixo</text>
+    <text x="600" y="186" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#2E2A4A">IP virtual estável</text>
+  </g>
+  <line x1="695" y1="155" x2="726" y2="155" stroke="#2E2A4A" stroke-width="2" marker-end="url(#arrow)"/>
+  <g>
+    <circle cx="765" cy="94" r="7" fill="#DCE9F7" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="825" cy="94" r="7" fill="#DCE9F7" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="885" cy="94" r="7" fill="#DCE9F7" stroke="#2E2A4A" stroke-width="1.5"/>
+    <rect x="730" y="100" width="190" height="122" rx="10" fill="#DCE9F7" stroke="#2E2A4A" stroke-width="1.5"/>
+    <text x="825" y="140" text-anchor="middle" font-family="system-ui, sans-serif" font-size="16" font-weight="700" fill="#2E2A4A">kube-proxy</text>
+    <text x="825" y="168" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#2E2A4A">regras de rede</text>
+    <text x="825" y="186" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#2E2A4A">o carteiro do nó</text>
+    <text x="825" y="206" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#2E2A4A">balanceia entre os pods</text>
+  </g>
+  <line x1="920" y1="155" x2="951" y2="155" stroke="#2E2A4A" stroke-width="2" marker-end="url(#arrow)"/>
+  <g>
+    <circle cx="990" cy="94" r="7" fill="#D3EDD8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="1050" cy="94" r="7" fill="#D3EDD8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="1110" cy="94" r="7" fill="#D3EDD8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <rect x="955" y="100" width="190" height="122" rx="10" fill="#D3EDD8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <text x="1050" y="140" text-anchor="middle" font-family="system-ui, sans-serif" font-size="16" font-weight="700" fill="#2E2A4A">Pod</text>
+    <text x="1050" y="168" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#2E2A4A">o container</text>
+    <text x="1050" y="186" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#2E2A4A">responde</text>
+  </g>
+
+  <!-- row 2 -->
+  <g>
+    <rect x="55" y="330" width="420" height="130" rx="10" fill="#FFFFFF" stroke="#7C6BB5" stroke-width="2" stroke-dasharray="7 5"/>
+    <text x="75" y="368" font-family="system-ui, sans-serif" font-size="16" font-weight="700" fill="#2E2A4A">CoreDNS — a lista telefônica</text>
+    <text x="75" y="396" font-family="system-ui, sans-serif" font-size="13" fill="#2E2A4A">Os pods chamam pelo nome, não pelo IP:</text>
+    <text x="75" y="418" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#7C6BB5">meu-servico → IP do Service</text>
+    <text x="75" y="442" font-family="system-ui, sans-serif" font-size="12" fill="#6B6588">nome.svc.cluster.local</text>
+  </g>
+  <line x1="265" y1="330" x2="560" y2="224" stroke="#7C6BB5" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+
+  <g>
+    <rect x="725" y="330" width="420" height="130" rx="10" fill="#FFFFFF" stroke="#4E9A5F" stroke-width="2" stroke-dasharray="7 5"/>
+    <text x="745" y="368" font-family="system-ui, sans-serif" font-size="16" font-weight="700" fill="#2E2A4A">Pod com Pod — ligação direta</text>
+    <rect x="755" y="390" width="90" height="44" rx="6" fill="#D3EDD8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <text x="800" y="418" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#2E2A4A">Pod A</text>
+    <line x1="850" y1="412" x2="1010" y2="412" stroke="#2E2A4A" stroke-width="2" marker-end="url(#arrow)"/>
+    <line x1="1010" y1="422" x2="850" y2="422" stroke="#2E2A4A" stroke-width="2" marker-end="url(#arrow)"/>
+    <rect x="1015" y="390" width="90" height="44" rx="6" fill="#D3EDD8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <text x="1060" y="418" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#2E2A4A">Pod B</text>
+    <text x="935" y="450" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#6B6588">cada Pod tem IP próprio · rede plana (CNI) · sem NAT</text>
+  </g>
+
+  <text x="30" y="520" font-family="system-ui, sans-serif" font-size="14" font-style="italic" fill="#6B6588">Containers no mesmo Pod compartilham o IP e conversam por localhost.</text>
+</svg>

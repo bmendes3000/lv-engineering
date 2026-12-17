@@ -11,7 +11,7 @@ export async function GET(context: APIContext) {
       title: article.data.title,
       description: article.data.description,
       pubDate: article.data.pubDate,
-      link: `/pt/artigos/${article.id}/`,
+      link: `/artigos/${article.id}/`,
     })),
   });
 }

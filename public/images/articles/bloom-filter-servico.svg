@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" role="img" aria-label="Como o Bloom Filter se comporta na frente do disco">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#2E2A4A"/>
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#2F7D4F"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#B7791F"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="560" fill="#F7F5FC"/>
+  <text x="30" y="38" font-family="system-ui, sans-serif" font-size="20" font-weight="700" fill="#2E2A4A">O filtro na frente do disco</text>
+  <text x="30" y="62" font-family="system-ui, sans-serif" font-size="14" fill="#6B6588">O Cassandra e o Bigtable consultam o filtro antes de tocar nas SSTables.</text>
+
+  <!-- você -->
+  <g>
+    <circle cx="50" cy="134" r="7" fill="#F6D9A8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="94" cy="134" r="7" fill="#F6D9A8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="138" cy="134" r="7" fill="#F6D9A8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <rect x="20" y="140" width="180" height="110" rx="10" fill="#F6D9A8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="40" cy="162" r="13" fill="#2E2A4A"/><text x="40" y="167" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#FFFFFF">1</text>
+    <text x="60" y="167" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#2E2A4A">Você</text>
+    <text x="34" y="198" font-family="system-ui, sans-serif" font-size="12" fill="#2E2A4A">usuario:42</text>
+    <text x="34" y="218" font-family="system-ui, sans-serif" font-size="12" fill="#2E2A4A">existe?</text>
+  </g>
+  <line x1="200" y1="195" x2="216" y2="195" stroke="#2E2A4A" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- bloom filter -->
+  <g>
+    <circle cx="250" cy="134" r="7" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="294" cy="134" r="7" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="338" cy="134" r="7" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <rect x="220" y="140" width="300" height="110" rx="10" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="240" cy="162" r="13" fill="#2E2A4A"/><text x="240" y="167" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#FFFFFF">2</text>
+    <text x="260" y="167" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#2E2A4A">Bloom Filter</text>
+    <g>
+      <rect x="236" y="188" width="14" height="14" fill="#2E2A4A" stroke="#2E2A4A" stroke-width="1"/>
+      <rect x="254" y="188" width="14" height="14" fill="#FFFFFF" stroke="#2E2A4A" stroke-width="1"/>
+      <rect x="272" y="188" width="14" height="14" fill="#2E2A4A" stroke="#2E2A4A" stroke-width="1"/>
+      <rect x="290" y="188" width="14" height="14" fill="#FFFFFF" stroke="#2E2A4A" stroke-width="1"/>
+      <rect x="308" y="188" width="14" height="14" fill="#2E2A4A" stroke="#2E2A4A" stroke-width="1"/>
+      <rect x="326" y="188" width="14" height="14" fill="#FFFFFF" stroke="#2E2A4A" stroke-width="1"/>
+      <rect x="344" y="188" width="14" height="14" fill="#FFFFFF" stroke="#2E2A4A" stroke-width="1"/>
+      <rect x="362" y="188" width="14" height="14" fill="#2E2A4A" stroke="#2E2A4A" stroke-width="1"/>
+      <rect x="236" y="208" width="14" height="14" fill="#FFFFFF" stroke="#2E2A4A" stroke-width="1"/>
+      <rect x="254" y="208" width="14" height="14" fill="#2E2A4A" stroke="#2E2A4A" stroke-width="1"/>
+      <rect x="272" y="208" width="14" height="14" fill="#FFFFFF" stroke="#2E2A4A" stroke-width="1"/>
+      <rect x="290" y="208" width="14" height="14" fill="#FFFFFF" stroke="#2E2A4A" stroke-width="1"/>
+      <rect x="308" y="208" width="14" height="14" fill="#2E2A4A" stroke="#2E2A4A" stroke-width="1"/>
+      <rect x="326" y="208" width="14" height="14" fill="#FFFFFF" stroke="#2E2A4A" stroke-width="1"/>
+      <rect x="344" y="208" width="14" height="14" fill="#2E2A4A" stroke="#2E2A4A" stroke-width="1"/>
+      <rect x="362" y="208" width="14" height="14" fill="#FFFFFF" stroke="#2E2A4A" stroke-width="1"/>
+    </g>
+    <text x="396" y="200" font-family="system-ui, sans-serif" font-size="12" fill="#2E2A4A">só bits:</text>
+    <text x="396" y="218" font-family="system-ui, sans-serif" font-size="12" fill="#2E2A4A">1,14 MB p/ 1M</text>
+  </g>
+
+  <!-- caminho NÃO: resposta sem disco -->
+  <line x1="520" y1="165" x2="856" y2="105" stroke="#2F7D4F" stroke-width="2" marker-end="url(#arrow-green)"/>
+  <text x="640" y="105" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#2F7D4F">não existe</text>
+  <g>
+    <rect x="860" y="60" width="320" height="100" rx="10" fill="#D3EDD8" stroke="#2F7D4F" stroke-width="1.5"/>
+    <text x="880" y="98" font-family="system-ui, sans-serif" font-size="16" font-weight="700" fill="#2F7D4F">Não existe</text>
+    <text x="880" y="124" font-family="system-ui, sans-serif" font-size="13" fill="#2E2A4A">Resposta na hora, em memória.</text>
+    <text x="880" y="144" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#2F7D4F">Sem tocar no disco.</text>
+  </g>
+
+  <!-- caminho TALVEZ: vai ao disco -->
+  <line x1="520" y1="225" x2="856" y2="395" stroke="#B7791F" stroke-width="2" marker-end="url(#arrow-amber)"/>
+  <text x="640" y="330" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#B7791F">talvez</text>
+  <g>
+    <rect x="860" y="330" width="320" height="130" rx="10" fill="#FBEED3" stroke="#B7791F" stroke-width="1.5"/>
+    <text x="880" y="362" font-family="system-ui, sans-serif" font-size="16" font-weight="700" fill="#B7791F">Talvez existe</text>
+    <text x="880" y="384" font-family="system-ui, sans-serif" font-size="13" fill="#2E2A4A">Vá conferir no disco:</text>
+    <rect x="880" y="396" width="280" height="12" rx="3" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1"/>
+    <rect x="880" y="414" width="280" height="12" rx="3" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1"/>
+    <rect x="880" y="432" width="280" height="12" rx="3" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1"/>
+  </g>
+  <text x="1020" y="472" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#6B6588">SSTables no disco</text>
+
+  <text x="30" y="540" font-family="system-ui, sans-serif" font-size="14" font-style="italic" fill="#6B6588">Na prática, a maioria das consultas é “não existe” — e o filtro poupa quase todas as leituras no disco.</text>
+</svg>

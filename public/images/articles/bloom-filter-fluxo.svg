@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" role="img" aria-label="Fluxograma de uma consulta no Bloom Filter">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#2E2A4A"/>
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#2F7D4F"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#B7791F"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="560" fill="#F7F5FC"/>
+  <text x="30" y="38" font-family="system-ui, sans-serif" font-size="20" font-weight="700" fill="#2E2A4A">Uma consulta no Bloom Filter</text>
+  <text x="30" y="62" font-family="system-ui, sans-serif" font-size="14" fill="#6B6588">A pergunta é simples: esta chave existe? O filtro responde em nanossegundos.</text>
+
+  <!-- step 1: chave -->
+  <g>
+    <circle cx="70" cy="84" r="7" fill="#F6D9A8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="114" cy="84" r="7" fill="#F6D9A8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="158" cy="84" r="7" fill="#F6D9A8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <rect x="40" y="90" width="148" height="110" rx="10" fill="#F6D9A8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="60" cy="112" r="13" fill="#2E2A4A"/><text x="60" y="117" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#FFFFFF">1</text>
+    <text x="80" y="117" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#2E2A4A">Chave</text>
+    <text x="54" y="148" font-family="system-ui, sans-serif" font-size="12" fill="#2E2A4A">usuario:42</text>
+    <text x="54" y="168" font-family="system-ui, sans-serif" font-size="12" fill="#2E2A4A">a pergunta</text>
+  </g>
+  <line x1="188" y1="145" x2="204" y2="145" stroke="#2E2A4A" stroke-width="2" marker-end="url(#arrow)"/>
+  <!-- step 2: hashes -->
+  <g>
+    <circle cx="238" cy="84" r="7" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="282" cy="84" r="7" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="326" cy="84" r="7" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <rect x="208" y="90" width="148" height="110" rx="10" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="228" cy="112" r="13" fill="#2E2A4A"/><text x="228" y="117" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#FFFFFF">2</text>
+    <text x="248" y="117" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#2E2A4A">k hashes</text>
+    <text x="222" y="148" font-family="system-ui, sans-serif" font-size="12" fill="#2E2A4A">h1 … h7</text>
+    <text x="222" y="168" font-family="system-ui, sans-serif" font-size="12" fill="#2E2A4A">7 endereços</text>
+  </g>
+  <line x1="356" y1="145" x2="372" y2="145" stroke="#2E2A4A" stroke-width="2" marker-end="url(#arrow)"/>
+  <!-- step 3: vetor de bits -->
+  <g>
+    <circle cx="410" cy="84" r="7" fill="#DCE9F7" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="454" cy="84" r="7" fill="#DCE9F7" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="498" cy="84" r="7" fill="#DCE9F7" stroke="#2E2A4A" stroke-width="1.5"/>
+    <rect x="376" y="90" width="220" height="110" rx="10" fill="#DCE9F7" stroke="#2E2A4A" stroke-width="1.5"/>
+    <circle cx="396" cy="112" r="13" fill="#2E2A4A"/><text x="396" y="117" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#FFFFFF">3</text>
+    <text x="416" y="117" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#2E2A4A">Vetor de bits</text>
+    <g>
+      <rect x="392" y="138" width="14" height="14" fill="#2E2A4A" stroke="#E2725B" stroke-width="2"/>
+      <rect x="410" y="138" width="14" height="14" fill="#FFFFFF" stroke="#2E2A4A" stroke-width="1"/>
+      <rect x="428" y="138" width="14" height="14" fill="#2E2A4A" stroke="#E2725B" stroke-width="2"/>
+      <rect x="446" y="138" width="14" height="14" fill="#FFFFFF" stroke="#2E2A4A" stroke-width="1"/>
+      <rect x="464" y="138" width="14" height="14" fill="#2E2A4A" stroke="#E2725B" stroke-width="2"/>
+      <rect x="482" y="138" width="14" height="14" fill="#2E2A4A" stroke="#E2725B" stroke-width="2"/>
+      <rect x="500" y="138" width="14" height="14" fill="#FFFFFF" stroke="#2E2A4A" stroke-width="1"/>
+      <rect x="518" y="138" width="14" height="14" fill="#2E2A4A" stroke="#E2725B" stroke-width="2"/>
+      <rect x="536" y="138" width="14" height="14" fill="#FFFFFF" stroke="#2E2A4A" stroke-width="1"/>
+      <rect x="554" y="138" width="14" height="14" fill="#2E2A4A" stroke="#E2725B" stroke-width="2"/>
+      <rect x="392" y="158" width="14" height="14" fill="#FFFFFF" stroke="#2E2A4A" stroke-width="1"/>
+      <rect x="410" y="158" width="14" height="14" fill="#2E2A4A" stroke="#E2725B" stroke-width="2"/>
+      <rect x="428" y="158" width="14" height="14" fill="#FFFFFF" stroke="#2E2A4A" stroke-width="1"/>
+      <rect x="446" y="158" width="14" height="14" fill="#FFFFFF" stroke="#2E2A4A" stroke-width="1"/>
+      <rect x="464" y="158" width="14" height="14" fill="#FFFFFF" stroke="#2E2A4A" stroke-width="1"/>
+      <rect x="482" y="158" width="14" height="14" fill="#2E2A4A" stroke="#E2725B" stroke-width="2"/>
+      <rect x="500" y="158" width="14" height="14" fill="#FFFFFF" stroke="#2E2A4A" stroke-width="1"/>
+      <rect x="518" y="158" width="14" height="14" fill="#FFFFFF" stroke="#2E2A4A" stroke-width="1"/>
+      <rect x="536" y="158" width="14" height="14" fill="#FFFFFF" stroke="#2E2A4A" stroke-width="1"/>
+      <rect x="554" y="158" width="14" height="14" fill="#FFFFFF" stroke="#2E2A4A" stroke-width="1"/>
+    </g>
+    <text x="392" y="192" font-family="system-ui, sans-serif" font-size="12" fill="#2E2A4A">bits marcados em laranja: os 7 desta chave</text>
+  </g>
+  <line x1="596" y1="145" x2="700" y2="235" stroke="#2E2A4A" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- decision diamond -->
+  <g>
+    <polygon points="760,230 880,300 760,370 640,300" fill="#F6D9A8" stroke="#2E2A4A" stroke-width="1.5"/>
+    <text x="760" y="292" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#2E2A4A">Todos os 7</text>
+    <text x="760" y="312" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#2E2A4A">bits ligados?</text>
+  </g>
+
+  <!-- NÃO branch -->
+  <line x1="640" y1="300" x2="480" y2="300" stroke="#2F7D4F" stroke-width="2" marker-end="url(#arrow-green)"/>
+  <line x1="480" y1="300" x2="480" y2="400" stroke="#2F7D4F" stroke-width="2" marker-end="url(#arrow-green)"/>
+  <text x="560" y="292" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#2F7D4F">NÃO</text>
+  <g>
+    <rect x="280" y="400" width="400" height="100" rx="10" fill="#D3EDD8" stroke="#2F7D4F" stroke-width="1.5"/>
+    <text x="300" y="440" font-family="system-ui, sans-serif" font-size="16" font-weight="700" fill="#2F7D4F">Com certeza NÃO existe</text>
+    <text x="300" y="468" font-family="system-ui, sans-serif" font-size="13" fill="#2E2A4A">Algum bit desligado prova a ausência.</text>
+    <text x="300" y="488" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#2F7D4F">Pule o disco — resposta na hora.</text>
+  </g>
+
+  <!-- SIM branch -->
+  <line x1="880" y1="300" x2="985" y2="300" stroke="#B7791F" stroke-width="2" marker-end="url(#arrow-amber)"/>
+  <line x1="985" y1="300" x2="985" y2="400" stroke="#B7791F" stroke-width="2" marker-end="url(#arrow-amber)"/>
+  <text x="932" y="292" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#B7791F">SIM</text>
+  <g>
+    <rect x="800" y="400" width="370" height="100" rx="10" fill="#FBEED3" stroke="#B7791F" stroke-width="1.5"/>
+    <text x="820" y="440" font-family="system-ui, sans-serif" font-size="16" font-weight="700" fill="#B7791F">Talvez existe</text>
+    <text x="820" y="468" font-family="system-ui, sans-serif" font-size="13" fill="#2E2A4A">Todos ligados — pode ser um falso positivo.</text>
+    <text x="820" y="488" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#B7791F">Vá conferir no disco.</text>
+  </g>
+
+  <text x="30" y="540" font-family="system-ui, sans-serif" font-size="14" font-style="italic" fill="#6B6588">O filtro nunca erra o “não”. O “talvez” é o preço da economia de memória.</text>
+</svg>
