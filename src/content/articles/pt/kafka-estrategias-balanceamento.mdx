@@ -34,7 +34,7 @@ Quem organiza a brincadeira é o **group coordinator**, um broker designado para
 
 O algoritmo é escolhido no cliente, pela configuração `partition.assignment.strategy`. Existem quatro implementações oficiais, todas no pacote `org.apache.kafka.clients.consumer`: `RangeAssignor`, `RoundRobinAssignor`, `StickyAssignor` e `CooperativeStickyAssignor`. Desde o Kafka 2.4, o padrão é a lista `[RangeAssignor, CooperativeStickyAssignor]` — o grupo negocia o primeiro protocolo que **todos** os membros suportam, então o cooperativo é usado quando todo mundo é moderno o bastante, e o Range eager assume se algum membro antigo entrar na sala.
 
-![As quatro estratégias distribuindo 12 partições entre 3 consumidores](/lv-engineering/images/articles/kafka-assignors.svg)
+![As quatro estratégias distribuindo 12 partições entre 3 consumidores](/images/articles/kafka-assignors.svg)
 
 ## As quatro estratégias
 
@@ -84,7 +84,7 @@ Rebalanceamento não é um evento raro e solene. Ele acontece toda vez que um co
 
 No protocolo **eager**, cada um desses eventos é um stop-the-world: todos revogam tudo, o consumo para por completo até a nova atribuição chegar, e aí cada consumidor retoma — buscando offsets, reabrindo conexões, reaquecendo caches locais e, se o commit de offsets estava atrasado, reprocessando mensagens. Com grupos grandes e rebalanceamentos frequentes, o grupo passa mais tempo parado do que consumindo.
 
-![Eager revoga tudo; cooperativo revoga só o que muda](/lv-engineering/images/articles/kafka-rebalance.svg)
+![Eager revoga tudo; cooperativo revoga só o que muda](/images/articles/kafka-rebalance.svg)
 
 Duas defesas práticas, além do protocolo cooperativo:
 
