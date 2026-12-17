@@ -71,11 +71,11 @@ Quando um serviço precisa saber se uma chave existe, o fluxo é todo local, sem
 3. Se algum bit estiver desligado, responde “não existe” na hora;
 4. Se todos estiverem ligados, vai conferir no disco — aceitando que 1% das vezes a viagem é em vão.
 
-![Fluxograma de uma consulta no Bloom Filter](/lv-engineering/images/articles/bloom-filter-fluxo.svg)
+![Fluxograma de uma consulta no Bloom Filter](/images/articles/bloom-filter-fluxo.svg)
 
 E é assim que o filtro se comporta dentro de um banco de verdade: ele fica na frente do disco, como um porteiro que dispensa a maioria das visitas sem nem abrir a porta.
 
-![Como o Bloom Filter se comporta na frente do disco](/lv-engineering/images/articles/bloom-filter-servico.svg)
+![Como o Bloom Filter se comporta na frente do disco](/images/articles/bloom-filter-servico.svg)
 
 ### Implementando em Go
 
