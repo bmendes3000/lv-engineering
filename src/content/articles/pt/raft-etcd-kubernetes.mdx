@@ -145,7 +145,7 @@ O `continue` ali no meio é uma sutileza famosa: o líder **só confirma por con
 
 Por baixo dos panos, o líder mantém dois números por follower: o **nextIndex**, a próxima posição que ele vai tentar enviar para aquele follower, e o **matchIndex**, a maior posição que aquele follower já confirmou ter. É o matchIndex de todo mundo que alimenta a conta do commit que você viu no código. Quando um follower fica para trás — reiniciou, travou, perdeu mensagens — o nextIndex dele recua até o ponto de coincidência e depois avança em bloco, com o AppendEntries carregando quantas entradas couberem. Na prática, o etcd ainda agrupa várias propostas dos clientes num único AppendEntries (**batching**): em vez de uma ida e volta por escrita, ele junta as que chegaram numa janelinha de tempo e replica tudo de uma vez, trocando um pouquinho de latência por muito mais vazão. É assim que um cluster de etcd saudável sustenta milhares de escritas por segundo mesmo pagando fsync em cada uma.
 
-![Eleição e replicação: um líder eleito replica o log e o commit acontece por maioria](/lv-engineering/images/articles/raft-eleicao.svg)
+![Eleição e replicação: um líder eleito replica o log e o commit acontece por maioria](/images/articles/raft-eleicao.svg)
 
 ### E se o líder cair no meio de uma escrita?
 
@@ -190,7 +190,7 @@ Implementações de produção ainda dão um passo a mais: o **check quorum**. S
 
 Isso não é um defeito: é a escolha **CP** do teorema CAP em ação. Diante da partição, o Raft prefere parar de confirmar escritas a correr o risco de confirmar dois dados diferentes nos dois lados. Quando a rede cura, o líder velho enxerga o term maior, volta a ser follower, e as entradas não confirmadas dele são sobrescritas pelo log da maioria — elas nunca existiram oficialmente, e nenhum cliente recebeu confirmação delas.
 
-![Partição de rede: a maioria de 3 continua confirmando, a minoria de 2 para](/lv-engineering/images/articles/raft-quorum.svg)
+![Partição de rede: a maioria de 3 continua confirmando, a minoria de 2 para](/images/articles/raft-quorum.svg)
 
 Para o Kubernetes, a tradução é direta: se o etcd perder o quórum — por queda de membros ou partição — o kube-apiserver para de aceitar escrita e as leituras consistentes falham. Os pods que já estão rodando continuam rodando (o kubelet não precisa do etcd para manter o que já existe), mas nada novo é criado, nada é reagendado, nenhum controller consegue gravar estado. É um cluster congelado, não um cluster morto — e a diferença importa na hora do incidente.
 
