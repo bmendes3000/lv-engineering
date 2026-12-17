@@ -9,7 +9,7 @@ const site = Astro.site ?? new URL('https://lvengineering.is-a.dev');
 const path = Astro.url.pathname.replace(base === '/' ? /^\// : new RegExp('^' + base), '');
 const segPtToEn = { artigos: 'articles', engenharia: 'engineering', sobre: 'about' };
 const segEnToPt = { articles: 'artigos', engineering: 'engenharia', about: 'sobre' };
-const translate = (p, map) => p.split('/').map((seg) => map[seg] ?? seg).join('/');
+const translate = (p: string, map: Record<string, string>) => p.split('/').map((seg) => map[seg] ?? seg).join('/');
 const ptPath = lang === 'en' ? translate(path.replace(/^en\//, ''), segEnToPt) : path;
 const enPath = 'en/' + (lang === 'en' ? path.replace(/^en\//, '') : translate(path, segPtToEn));
 const canonical = new URL(base + path, site);
