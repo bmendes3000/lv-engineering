@@ -1,0 +1,287 @@
+---
+title: "Monorepo sem medo: uma casa, vários cômodos, agentes morando junto"
+description: "Monorepo não é monolito: é um repositório só com deployments independentes. As cinco vantagens reais, a arquitetura em Go com go.work, CI por afetados, agentes de IA trabalhando no repo e o SDLC mantendo o ciclo girando — com demo medida."
+category: "architecture"
+tags: ["Monorepo", "Go", "Agentes de IA", "CI/CD", "Arquitetura"]
+difficulty: "advanced"
+lang: "pt"
+pubDate: 2026-12-17
+readingTime: 16
+cover: "/images/articles/monorepo.jpg"
+featured: false
+translationKey: "monorepo-agentes-sdlc"
+---
+
+## Uma casa de bonecas com vários cômodos
+
+Na capa, a Lucy está em pé num banquinho, de moletom roxo e fone com a letra L, encaixando a última peça do telhado de uma casa de bonecas gigante. A Vivi, menorzinha, de rosa e fone com a letra V, segura uma escadinha e olha para cima, encantada. Repara nos cômodos da casa: num deles há uma salinha de servidores com luzinhas piscando; em outro, uma oficina cheia de engrenagens na parede; embaixo, uma lojinha com caixa registradora e pilhas de moedinhas. E no meio da casa, descendo uma rampinha entre dois cômodos, um robozinho simpático carrega uma caixinha brilhante de um quarto para o outro.
+
+A casa é uma só. O telhado é um só. Mas cada cômodo tem sua função, sua bagunça e seu dono — e ninguém precisa derrubar a casa inteira para reformar a cozinha.
+
+Troca a casa de bonecas por um repositório e você tem o **monorepo**: um único repositório guardando vários serviços, bibliotecas e ferramentas, cada um com seu próprio deployment. E o robozinho carregando a caixinha entre os cômodos? É o agente de IA que hoje mora dentro do repo, atravessando fronteiras que, em repositórios separados, seriam muros.
+
+Este artigo é para quem já ouviu "monorepo é monolito disfarçado" e "microserviço é o jeito certo" na mesma reunião. Vamos separar as coisas: o que o monorepo resolve de verdade, o que ele cobra em troca, como montar um em Go sem virar uma bola de lama, como agentes de IA mudam essa equação e como tudo isso se encaixa no **SDLC** — o ciclo de vida do desenvolvimento de software, do planejamento ao feedback em produção.
+
+## Monorepo não é monolito (e polyrepo não é microserviço)
+
+A confusão começa porque três decisões diferentes são tratadas como uma só:
+
+1. **Onde o código mora** — um repositório (monorepo) ou vários (polyrepo).
+2. **Como o sistema roda** — um processo só (monolito) ou vários deployments independentes (serviços).
+3. **Como os dados se organizam** — um banco compartilhado ou um banco por serviço.
+
+Essas decisões são ortogonais. Dá para ter monorepo com quinze deployments independentes no Kubernetes, cada um escalando e fazendo deploy sozinho — é exatamente o desenho que defendi num case recente: cinco deployments em Go no EKS, um repositório só, um pacote de ledger compartilhado. E dá para ter polyrepo com um monolito distribuído disfarçado: dez repositórios que precisam subir juntos, na ordem certa, senão quebra tudo. Esse é o pior dos dois mundos — você paga o custo do distribuído sem ganhar a independência.
+
+A pergunta certa não é "monorepo ou microserviços?". É: **qual problema eu estou resolvendo?** Microserviço resolve, antes de tudo, um problema de organização em escala: muitos times precisando entregar sem pisar um no outro. Monorepo resolve um problema de consistência e velocidade: muitas peças que precisam mudar juntas, com a mesma regra, ao mesmo tempo. Times pequenos com domínio acoplado sofrem com polyrepo; organizações gigantes com domínios independentes sofrem com monorepo mal governado. O resto deste artigo é sobre fazer essa escolha com os olhos abertos — e, se a escolha for monorepo, executá-la no nível avançado.
+
+## As cinco vantagens, com o preço de cada uma
+
+### 1. Mudança atômica: a regra muda num commit só
+
+Quando a comissão da plataforma muda de 12% para 11%, essa regra vive na API que calcula o split, no worker que paga o vendedor e na reconciliação que confere o dia. Num monorepo, a mudança é um commit, um pull request, uma revisão, um teste que cobre os três. A história do Git conta a história da regra.
+
+Em polyrepo, a mesma mudança vira três PRs em três repositórios, com ordem de merge e de deploy, e uma janela — minutos, horas, às vezes dias — em que metade do sistema aplica a regra nova e metade aplica a antiga. Se o domínio é dinheiro, essa janela tem nome: divergência. É o tipo de bug que não aparece em teste nenhum, porque cada repositório, isolado, está "correto".
+
+**O preço:** PRs atômicos tendem a crescer. Uma mudança que atravessa cinco módulos pode virar um PR de 2.000 linhas que ninguém revisa de verdade. A mitigação é disciplina: mudança atômica não significa mudança gigante. Significa que o que *precisa* andar junto *pode* andar junto — o resto continua em PRs pequenos.
+
+### 2. Consistência sem transação distribuída
+
+Se os serviços compartilham o mesmo banco e o mesmo pacote de domínio, débito, crédito e lançamento contábil acontecem numa transação local ACID. Simples, testável, com rollback de graça.
+
+Microserviço "de verdade", cada um com seu banco, troca isso por saga, compensação, outbox, idempotência em cada fronteira e reconciliação permanente. Tudo isso é legítimo — quando você precisa. Mas é complexidade que você paga em cada lançamento, para sempre. Se o seu CFO exige o centavo fechando e o seu volume cabe num Aurora bem dimensionado, a transação local é a resposta de engenharia, não a saga.
+
+**O preço:** banco compartilhado é acoplamento real. Um schema mal desenhado vira o gargalo de todo mundo, e um serviço com query ruim derruba os vizinhos. A defesa é fronteira por schema (cada serviço dono das suas tabelas, escrita só pelo dono) e o pacote compartilhado carregando a regra, não o acesso ao banco alheio.
+
+### 3. Velocidade de time pequeno
+
+Seis pessoas, oito semanas até a Black Friday. Um pipeline, uma versão do Go, um lugar para revisar código, uma observabilidade. Polyrepo multiplica tudo: cada repositório ganha seu CI, suas dependências para atualizar, seu CODEOWNERS, seu plantão mental. O custo fixo por repositório é pago pelo mesmo time pequeno que deveria estar entregando produto.
+
+**O preço:** o custo fixo vira custo variável conforme o repo cresce. CI que testa tudo a cada PR vira fila; fila vira gente esperando; gente esperando vira PR empilhado. É aqui que entra a engenharia de monorepo de verdade — affected graph e cache, que veremos adiante. Monorepo sem isso é só um repositório grande.
+
+### 4. Refatoração segura enquanto as fronteiras ainda se movem
+
+Você está extraindo um domínio novo de um monolito legado. As fronteiras entre módulos *vão* mudar nos primeiros meses — é a natureza do aprendizado. No monorepo, mover código de um módulo para outro é um refactor com o compilador e os testes te ajudando: quebrou, você sabe na hora, no mesmo PR.
+
+Entre microserviços, mover uma fronteira é migração de dados, versionamento de contrato e período de compatibilidade. Caro demais para fazer três vezes enquanto você ainda está descobrindo onde a fronteira certa fica. A ordem saudável é: primeiro descubra a fronteira certa dentro do monorepo; depois, se um módulo precisar de time próprio, ele sai com histórico, contrato e testes prontos.
+
+**O preço:** a facilidade de refatorar também facilita acoplar. Sem regras de dependência explícitas, em seis meses todo módulo importa todo módulo e você reconstruiu o monolito — só que com pastas. Fronteira em monorepo não se mantém sozinha; ela se mantém com ferramenta e revisão.
+
+### 5. Deploy independente sem o custo do distribuído
+
+O ponto que desarma a banca: monorepo não obriga deploy único. Cada serviço gera seu binário, sua imagem, seu deployment no Kubernetes, com seu próprio ritmo de release e rollback. O que é único é o código-fonte e a versão das dependências compartilhadas — não o processo.
+
+Você fica com o benefício operacional do serviço separado (escala independente, blast radius menor, deploy sem janela) sem pagar o preço da rede entre eles a cada mudança de regra.
+
+**O preço:** versionamento único exige coordenação. Se um serviço quer atualizar uma dependência compartilhada e outro não pode, alguém espera ou alguém faz o trabalho de compatibilidade. Ferramentas de monorepo maduras lidam com isso via lockfile único e testes de tudo que foi afetado — mas é um custo real, e fingir que não existe é como monorepos morrem.
+
+## Arquitetura de um monorepo Go de verdade
+
+Go é uma linguagem particularmente feliz para monorepo, porque o `go.work` (workspace) permite vários módulos convivendo, cada um com seu `go.mod`, resolvendo dependências locais sem publicar nada. A estrutura que uso como referência:
+
+```text
+tramo/
+├── go.work                  # workspace: amarra os módulos
+├── ledger/                  # pacote compartilhado (a regra do dinheiro)
+│   ├── go.mod
+│   ├── ledger.go
+│   └── ledger_test.go
+├── api/                     # deployment 1: API de repasse
+│   ├── go.mod
+│   └── main.go
+├── payout/                  # deployment 2: paga via Pix
+│   ├── go.mod
+│   └── main.go
+├── reconciliacao/           # deployment 3: confere o dia
+│   ├── go.mod
+│   └── main.go
+├── .github/
+│   └── CODEOWNERS
+└── AGENTS.md                # contexto para agentes (e humanos)
+```
+
+Cada serviço é um módulo com `replace` apontando para o pacote compartilhado durante o desenvolvimento local:
+
+```go
+// api/go.mod
+module example.com/tramo/api
+
+go 1.25
+
+require example.com/tramo/ledger v0.0.0
+
+replace example.com/tramo/ledger => ../ledger
+```
+
+E o `go.work` na raiz declara quem faz parte da casa:
+
+```go
+// go.work
+go 1.25
+
+use (
+	./api
+	./ledger
+	./payout
+	./reconciliacao
+)
+```
+
+O pacote compartilhado carrega a **regra**, não a infraestrutura. Repare no desenho do ledger: ele sabe o que é um lançamento válido e como calcular comissão, mas não sabe o que é banco de dados, HTTP ou Pix. Quem sabe disso são os serviços:
+
+```go
+package ledger
+
+import "errors"
+
+// Lancamento é um lançamento contábil: débito e crédito sempre iguais.
+type Lancamento struct {
+	ContaDebito   string
+	ContaCredito  string
+	ValorCentavos int64
+}
+
+// Novo valida e cria um lançamento. Valor precisa ser positivo e as
+// contas precisam ser diferentes — dinheiro não nasce do nada.
+func Novo(debito, credito string, valorCentavos int64) (Lancamento, error) {
+	if valorCentavos <= 0 {
+		return Lancamento{}, errors.New("valor deve ser positivo")
+	}
+	if debito == credito {
+		return Lancamento{}, errors.New("débito e crédito devem ser contas diferentes")
+	}
+	return Lancamento{ContaDebito: debito, ContaCredito: credito, ValorCentavos: valorCentavos}, nil
+}
+
+// Comissao calcula a comissão da plataforma em centavos (12%).
+func Comissao(valorCentavos int64) int64 {
+	return (valorCentavos * 12) / 100
+}
+```
+
+### Fronteiras: quem pode importar quem
+
+A regra de ouro é uma direção só: **serviços importam pacotes compartilhados; pacotes compartilhados não importam serviços; serviços não importam serviços**. Se o `payout` precisa de algo da `api`, esse algo provavelmente é regra de domínio e deveria descer para um pacote compartilhado — ou é comunicação entre serviços e deveria ser evento ou chamada de rede, explícita.
+
+Isso se impõe com ferramenta, não com boa vontade:
+
+- **`internal/`** do Go: pacotes dentro de `api/internal/` só podem ser importados pela própria `api`. É a fronteira mais barata que existe — o compilador fiscaliza.
+- **CODEOWNERS**: cada diretório tem dono nomeado. PR que mexe no `ledger/` exige revisão do time de plataforma financeira, mesmo que quem abriu seja de outro time.
+- **Lint de arquitetura**: ferramentas como `go-arch-lint` ou regras simples de CI que falham se um import proibido aparecer. Regra que não está no CI é sugestão.
+- **Schema por serviço**: no banco, cada serviço é dono do seu schema e só ele escreve nas suas tabelas. Leitura cruzada, quando necessária, é via view ou réplica — nunca escrita direta na tabela do vizinho.
+
+Sem isso, o monorepo degrada para a famosa *big ball of mud* com pastas bonitas. Com isso, ele é o que promete: fronteiras claras com mudança atômica quando ela é necessária.
+
+## Demo medida: build, cache e o grafo de afetados
+
+Montei exatamente essa estrutura — três serviços (`api`, `payout`, `reconciliacao`) compartilhando o pacote `ledger`, amarrados por `go.work` — e medi o comportamento do build. Números reais, Go 1.25.5, nesta máquina:
+
+| Cenário | O que recompila | Tempo |
+|---|---|---|
+| Build limpo (cache vazio), 3 serviços | tudo, incluindo stdlib | **11,5 s** |
+| Build sem nenhuma mudança (cache quente) | nada | **0,23 s** |
+| Mudança só no código da `api` | 1 pacote (`api`) | **0,24 s** |
+| Mudança no `ledger` compartilhado | 4 pacotes (`ledger` + 3 serviços) | **0,40 s** |
+
+Três leituras importantes:
+
+**O cache é o que torna o monorepo viável.** Build sem mudança cinquenta vezes mais rápido que o limpo não é detalhe: é a diferença entre "roda o CI inteiro a cada PR" ser viável ou ser uma fila de 40 minutos. Em escala, isso vira cache remoto compartilhado entre desenvolvedores e CI — o artefato que o colega compilou, você não compila de novo. É o princípio por trás de Bazel, Nx, Turborepo e do cache de build do próprio Go.
+
+**O grafo de afetados é calculável, não opinável.** Mudou só a `api`, só ela recompila e só os testes dela precisam rodar. Mudou o `ledger`, os três serviços são afetados — e o CI sabe disso perguntando ao grafo de dependências, não chutando. Em Go, dá para extrair isso com `go list -deps` por serviço e cruzar com os arquivos alterados no PR. Ferramentas de monorepo chamam isso de *affected graph*, e é ele que impede o CI de testar o mundo inteiro a cada commit.
+
+**O pacote compartilhado é um multiplicador — para o bem e para o mal.** Uma correção no `ledger` corrige os três serviços de uma vez, com um PR só. E um bug no `ledger` quebra os três de uma vez. Por isso pacote compartilhado pede o rigor que mostramos: testes próprios, dono nomeado, revisão obrigatória. Compartilhar regra sem compartilhar responsabilidade é como nasce o incidente em cascata.
+
+## CI/CD em monorepo sem fila de merge
+
+O pipeline de um monorepo maduro tem uma forma bem específica:
+
+1. **Um CI só, disparado por PR**, que primeiro calcula o conjunto afetado a partir do diff e do grafo de dependências.
+2. **Build e teste só do afetado**, com cache remoto. PR que mexe num serviço roda em minutos; PR que mexe no pacote compartilhado roda o conjunto maior — e tudo bem, porque é exatamente o conjunto que pode quebrar.
+3. **Merge queue** quando o volume cresce: PRs entram numa fila, são testados já combinados com o que está à frente na fila, e mergeiam em sequência. Isso elimina o clássico "passou no meu PR, quebrou na main porque outro PR entrou antes".
+4. **CD por serviço**: merge na main gera imagem nova só dos serviços afetados; cada um faz deploy no seu ritmo, com canary e rollback próprios. Mudança no `ledger` gera três imagens novas — e o deploy pode ser escalonado serviço a serviço, mesmo com o código tendo mudado atomicamente.
+5. **Feature flags** para desacoplar deploy de release: o código novo sobe desligado, liga para 1% dos vendedores, depois 10%, depois todos. Num domínio financeiro, flag é o que permite mudança atômica no código com exposição gradual em produção.
+
+Versionamento merece um parágrafo próprio. Em monorepo, a tentação é versionar tudo junto ("release 2026.12.17 da plataforma"). Funciona para biblioteca interna; para serviço, o que importa é a imagem deployada e o commit que a gerou. O padrão que recomendo: **versão única para pacotes compartilhados** (todo mundo na mesma versão do `ledger`, sem exceção — é o ponto do monorepo) e **deploy independente por serviço**, rastreável por SHA. Se um serviço precisa ficar numa versão antiga do pacote compartilhado por semanas, isso é um sinal de que a fronteira está errada ou de que aquele módulo está pedindo para sair do repo.
+
+## Agentes de IA morando no monorepo
+
+Aqui está a parte que mudou o jogo nos últimos dois anos — e que quase ninguém coloca na conta quando discute monorepo versus polyrepo: **o monorepo é o melhor ambiente que existe para um agente de IA trabalhar**.
+
+Pense no que um agente precisa para fazer uma mudança de verdade: entender a regra, encontrar todos os lugares onde ela vive, alterar todos eles de forma consistente, rodar os testes do que foi afetado e abrir um PR revisável. Num monorepo, tudo isso acontece num checkout só:
+
+- **Contexto completo num lugar só.** O agente lê o `ledger`, os três serviços que o usam, os testes e a documentação sem precisar clonar quatro repositórios e torcer para as versões baterem. Busca global é `grep` na raiz — e encontra *todos* os usos, não os usos do repositório que ele lembrou de abrir.
+- **Mudança atômica multi-serviço num PR só.** "Muda a comissão para 11% e atualiza os testes" é uma tarefa que o agente executa inteira, com o compilador e a suíte validando o conjunto. Em polyrepo, o mesmo pedido vira três tarefas coordenadas, três PRs e uma janela de inconsistência que o agente não tem como fechar sozinho.
+- **O grafo de afetados é o mapa do agente.** O mesmo cálculo que o CI usa para decidir o que testar diz ao agente o que ele pode quebrar. Agente bom em monorepo roda os testes do conjunto afetado antes de abrir o PR — e o CI confirma.
+- **Refatoração assistida com rede de segurança.** Renomear um conceito de domínio em 40 arquivos, extrair um pacote, mover uma fronteira: são tarefas mecânicas, verificáveis por compilador e teste, perfeitas para agente — e só são seguras porque tudo está no mesmo repo, sob o mesmo CI.
+
+### Contexto como código: AGENTS.md por módulo
+
+Agente sem contexto é estagiário sem onboarding: rápido, confiante e errado nos detalhes que importam. A prática que funciona é tratar contexto como código, versionado junto:
+
+```markdown
+# AGENTS.md (raiz)
+- Exemplos e serviços em Go. Nunca introduza outra linguagem.
+- Serviços importam pacotes compartilhados; nunca o contrário.
+- Serviço não importa serviço. Comunicação entre serviços é evento.
+- Toda mudança no ledger/ exige teste novo ou atualizado.
+- Rode `go vet` e os testes do conjunto afetado antes do PR.
+```
+
+E cada módulo pode ter o seu, com as regras locais: o `ledger/AGENTS.md` diz que dinheiro é sempre `int64` em centavos, nunca `float`; o `payout/AGENTS.md` diz que toda chamada ao PSP precisa de chave de idempotência determinística. O agente lê o contexto do caminho onde está trabalhando — igualzinho a um humano novo no time leria o README da pasta. A diferença é que o agente lê *sempre*, sem preguiça.
+
+### Guardrails: o CI é o juiz, não a confiança
+
+Agente em monorepo tem blast radius maior — ele *pode* mexer em tudo. Então as proteções precisam ser estruturais, não baseadas em "confiamos no modelo":
+
+- **Branch protection + CODEOWNERS**: agente abre PR como qualquer pessoa; merge exige revisão humana do dono do módulo. Agente nunca mergeia o próprio PR.
+- **CI como juiz**: build, vet, testes do afetado, lint de arquitetura e regras de import rodam igual para humano e agente. Se o agente quebrou uma fronteira, o CI reprova — sem discussão.
+- **PRs pequenos por construção**: peça ao agente mudanças fatiadas e revisáveis. PR de agente com 3.000 linhas é PR que ninguém revisa; e PR não revisado em pacote compartilhado é incidente esperando data.
+- **Permissões mínimas**: o agente trabalha numa branch, sem acesso a produção, sem segredos. Deploy continua sendo do pipeline, com as aprovações de sempre.
+- **Custo de contexto**: monorepo gigante não cabe inteiro na janela de contexto de modelo nenhum. A resposta não é despejar o repo no prompt; é o agente navegar — busca, grafo de dependências, AGENTS.md por módulo — como um humano faria. Repo bem organizado é repo que agente entende; repo bagunçado confunde os dois igualmente.
+
+O resumo honesto: monorepo amplifica o agente para o bem (contexto, atomicidade, verificação) e para o mal (alcance). As proteções acima são o que mantém o saldo positivo.
+
+## SDLC: como o monorepo mantém o ciclo girando
+
+Junte tudo e aparece o **SDLC** — o *Software Development Life Cycle*, o ciclo de vida do desenvolvimento de software. Nas apresentações ele aparece como uma escadinha: planejamento, desenvolvimento, testes, deploy, manutenção. Na vida real, ele é um laço fechado que gira o tempo todo, e a pergunta interessante não é "quais são as fases", e sim: **onde o atrito mora em cada transição, e o que o monorepo faz com ele?** Vamos fase a fase, com os agentes participando de cada uma.
+
+### Planejamento
+
+A issue nasce referenciando código que está todo num lugar só. Quem planeja — humano ou agente — consegue responder "o que essa mudança toca?" olhando o grafo de dependências do repo, não chutando a partir de três wikis desatualizadas. O agente ajuda aqui de um jeito subestimado: ele lê a issue, encontra os módulos envolvidos, estima o conjunto afetado e aponta os testes que vão precisar mudar, antes de uma linha ser escrita. Planejamento bom em monorepo é planejamento com o mapa completo na mesa.
+
+### Desenvolvimento
+
+É a fase onde o monorepo mais brilha, pelos motivos que já vimos: contexto completo num checkout só, busca global de verdade, mudança atômica atravessando serviços num PR só. O agente implementa com o `AGENTS.md` de cada módulo como onboarding permanente, o compilador como primeiro revisor e os testes do conjunto afetado como rede de segurança. O humano revisa a intenção e o desenho; a mecânica — renomear, mover, atualizar todos os usos — é trabalho de agente, verificável por máquina.
+
+### Testes
+
+Teste em monorepo sem grafo de afetados é punição: suíte inteira a cada PR, fila, gente empilhando mudança. Com affected graph e cache, o CI roda exatamente o conjunto que pode quebrar — lembra da demo: mudou só a `api`, recompila um pacote; mudou o `ledger`, recompilam quatro, e são esses quatro que precisam de teste. O agente fecha o laço aqui também: ele roda os testes do afetado antes de abrir o PR, e quando um teste quebra, o contexto para entender o porquê está no mesmo repo, não espalhado por quatro.
+
+### Deploy
+
+Merge na main gera imagem nova só dos serviços afetados; cada deployment sobe no seu ritmo, com canary, feature flag e rollback próprios. A mudança foi atômica no código, mas a exposição em produção é gradual — é assim que se muda regra de dinheiro sem apostar a Black Friday numa virada de chave. Agente não faz deploy: quem deploya é o pipeline, com as aprovações de sempre. O papel do agente termina no PR revisado e aprovado; a fronteira entre "escrever código" e "tocar produção" continua sendo humana e auditável.
+
+### Manutenção e feedback
+
+Produção ensina: métrica fora do lugar, trace lento, alerta às três da manhã. Num monorepo, o caminho do sintoma até a causa é curto — o código do serviço, do pacote compartilhado, do dashboard e do runbook moram no mesmo lugar, e o agente consegue cruzar o alerta com o histórico de commits que tocaram aqueles módulos. O que a produção ensinou vira a próxima issue, e o laço do SDLC fecha: manutenção alimenta planejamento, que alimenta desenvolvimento.
+
+Onde o monorepo cobra nesse ciclo: CI que cresce sem affected graph vira gargalo de todas as fases; fila de merge mal gerida transforma a main em recurso disputado; dono difuso ("o repo é de todo mundo") significa que ninguém cuida do pacote compartilhado; e uma main quebrada bloqueia todos os serviços de uma vez, não só um. Nenhum desses custos é fatal — todos são engenharia conhecida: cache remoto, merge queue, CODEOWNERS, trunk-based development com PRs curtos. Mas eles precisam ser pagos conscientemente. Monorepo não é a ausência de processo; é o processo do SDLC inteiro concentrado num lugar só, onde ele rende mais — e onde um agente consegue enxergar o ciclo inteiro, não só o pedaço dele.
+
+## Quando não usar monorepo — e quando sair dele
+
+Monorepo não é religião. Sinais de que ele não é a ferramenta certa, ou de que deixou de ser:
+
+- **Times com ritmos e riscos muito diferentes.** Se um módulo é regulado, auditado e muda uma vez por trimestre, e o resto deploya dez vezes ao dia, o processo único vira camisa de força para um dos lados.
+- **Fronteiras organizacionais reais.** Empresa adquirida, parceiro externo, código que precisa de acesso restrito por contrato: repositório separado é uma fronteira de permissão que pasta nenhuma imita direito.
+- **Escala de organização, não de código.** Centenas de desenvolvedores em dezenas de times com domínios independentes: o problema vira coordenação, e é aí que microserviço com polyrepo paga o investimento. Foi para isso que ele foi inventado.
+- **CI que não escala nem com affected graph e cache.** Se, mesmo fazendo tudo certo, o feedback passa de dezenas de minutos, o ciclo quebra — e quebrar o ciclo é pior que qualquer pureza arquitetural.
+- **Um módulo pedindo vida própria.** Ele tem time dedicado, roadmap próprio, consumidores externos e vive travado esperando o resto do repo. Extraia-o: com histórico preservado, contrato estável e testes, a saída é um evento, não um trauma.
+
+Repare que quase todos os sinais são organizacionais, não técnicos. Código aguenta monorepo gigante — Google e Meta provam isso há décadas, com ferramenta pesada. O que não aguenta é processo amador em escala grande, em qualquer topologia de repositório.
+
+## Fechamento: a casa, os cômodos e o robozinho
+
+Volta para a capa: uma casa só, vários cômodos, cada um com sua função, e um robozinho carregando caixinhas entre eles. É uma imagem melhor do que qualquer diagrama de caixas e setas, porque captura a essência: **o que é compartilhado é a casa — o telhado, a fundação, as regras de convivência. O que é independente é cada cômodo — sua bagunça, seu ritmo, seu dono.**
+
+Se eu tivesse que resumir o artigo numa frase para defender numa banca, seria esta: *não escolhi monorepo por simplicidade; escolhi porque o problema é consistência com time pequeno e prazo curto. Microserviço resolve problema de organização em escala — que não é o problema de agora. E quando for, a fronteira já está desenhada por módulo e schema para separar.*
+
+E com agentes morando no repo, essa conta pende ainda mais para a casa única: contexto completo, mudança atômica, verificação pelo CI e um ciclo — o SDLC — girando sem atrito entre as etapas. A Lucy encaixa o telhado, a Vivi segura a escada, o robozinho atravessa os cômodos com a caixinha. Cada um no seu papel, todos na mesma casa.
