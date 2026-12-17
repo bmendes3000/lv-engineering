@@ -8,10 +8,9 @@ Uma publicação independente sobre software engineering, infraestrutura, cloud,
 - Astro + TypeScript
 - Markdown / MDX para conteúdo
 - Shiki (syntax highlighting nativo do Astro)
-- Mermaid (adicionar diagramas quando necessário)
 - Pagefind para indexação de busca estática
 - GitHub Actions + GitHub Pages
-- Domínio personalizado: `lvengineering.io`
+- Domínio personalizado: `lvengineering.is-a.dev`
 
 O projeto começa sem backend e sem banco de dados. O conteúdo fica versionado no Git.
 
@@ -122,9 +121,9 @@ Sempre que possível, incluir código executável, versões utilizadas, pré-req
 1. Criar um repositório chamado `lv-engineering`.
 2. Enviar o conteúdo deste projeto para a branch `main`.
 3. Em **Settings → Pages**, selecionar **GitHub Actions** como source.
-4. Configurar o domínio `lvengineering.io` em **Settings → Pages**.
+4. Configurar o domínio `lvengineering.is-a.dev` em **Settings → Pages**.
 5. Criar os registros DNS indicados pelo GitHub no provedor do domínio.
-6. Manter o arquivo `public/CNAME` com `lvengineering.io`.
+6. Manter o arquivo `public/CNAME` com `lvengineering.is-a.dev`.
 7. Aguardar a emissão do certificado HTTPS.
 
 O workflow `deploy.yml` publica o conteúdo de `dist/` automaticamente após cada push em `main`.
@@ -158,12 +157,12 @@ O código pode ser distribuído sob MIT após decisão do mantenedor. A marca, o
 
 ## Visual identity — official direction
 
-The visual system follows the LV Engineering editorial homepage: lavender/purple palette, custom LV mark, illustrated hero with Laura, Valentina and LV Tech Dog, six engineering domains, latest-article spotlight, featured list and image-led article cards. The hero illustration is a local SVG (`public/images/lv-hero.svg`) and article covers are local assets under `public/images/articles/`.
+The visual system follows the LV Engineering editorial homepage: lavender/purple palette, custom LV mark, illustrated hero with Laura, Valentina and LV Tech Dog, six engineering domains, latest-article spotlight, featured list and image-led article cards. The hero illustration is a local image (`public/images/lv-hero.jpg`) and article covers are local assets under `public/images/articles/`.
 
 ## GitHub Pages setup
 
 1. Create a public repository named `lv-engineering` under your GitHub account.
-2. The site is already configured for `https://bmendes3000.github.io/lv-engineering` (`site` + `base: '/lv-engineering'` in `astro.config.mjs`). When the custom domain `lvengineering.io` goes live, change `site` to `https://lvengineering.io` and remove the `base` line.
+2. The site is configured for the custom domain `https://lvengineering.is-a.dev` (`site` in `astro.config.mjs`, no `base`).
 3. Push this project to the `main` branch.
 4. In repository Settings → Pages, select **GitHub Actions** as the build and deployment source.
 5. The workflow publishes on every push to `main`.
