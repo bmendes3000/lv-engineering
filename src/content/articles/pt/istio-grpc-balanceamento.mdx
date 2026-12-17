@@ -30,7 +30,7 @@ O gRPC roda sobre HTTP/2, e o HTTP/2 foi desenhado para economizar conexões: el
 
 Some a isso o DNS: um Service normal tem um ClusterIP, um único endereço virtual. O DNS devolve um IP só, o kube-proxy faz o DNAT dessa conexão para um pod só, e o cliente nunca fica sabendo que existem outros dois pods esperando trabalho.
 
-![O problema: uma conexão HTTP/2, um pod sobrecarregado, dois ociosos](/lv-engineering/images/articles/istio-grpc-problema.svg)
+![O problema: uma conexão HTTP/2, um pod sobrecarregado, dois ociosos](/images/articles/istio-grpc-problema.svg)
 
 O que a gente quer, na prática:
 
@@ -57,7 +57,7 @@ O que o Istio faz por você, sem mudar uma linha da aplicação:
 
 Para o nosso problema, o que importa é o primeiro item — e, mais precisamente, um fato: o sidecar **termina o HTTP/2**. A conexão longa do cliente termina no Envoy do lado do cliente, e o Envoy abre as próprias conexões para os pods de destino. A partir dali, cada request é uma decisão nova.
 
-![A correção: o sidecar Envoy balanceia cada request para um pod diferente](/lv-engineering/images/articles/istio-grpc-solucao.svg)
+![A correção: o sidecar Envoy balanceia cada request para um pod diferente](/images/articles/istio-grpc-solucao.svg)
 
 ## Técnica 1: balanceamento no lado do cliente
 
