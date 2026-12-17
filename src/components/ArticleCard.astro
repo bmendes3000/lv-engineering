@@ -3,7 +3,7 @@ import { categoryLabel } from '../data/categories';
 const base = (import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : import.meta.env.BASE_URL + '/');
 const { article, lang = 'pt', featured = false } = Astro.props;
 const slug = article.id.split('/').pop();
-const href = lang === 'pt' ? `${base}pt/artigos/${slug}/` : `${base}en/articles/${slug}/`;
+const href = lang === 'pt' ? `${base}artigos/${slug}/` : `${base}en/articles/${slug}/`;
 const cover = `${base}${(article.data.cover ?? '/images/articles/architecture.svg').replace(/^\//, '')}`;
 ---
 <article class:list={['article-card', {'article-card-featured': featured}]}>

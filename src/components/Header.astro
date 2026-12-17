@@ -3,15 +3,15 @@ import { categories } from '../data/categories';
 const base = (import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : import.meta.env.BASE_URL + '/');
 const { lang = 'pt' } = Astro.props;
 const isEnglish = lang === 'en';
-const home = `${base}${isEnglish ? 'en/' : 'pt/'}`;
-const articles = `${base}${isEnglish ? 'en/articles/' : 'pt/artigos/'}`;
-const otherLang = `${base}${isEnglish ? 'pt/' : 'en/'}`;
+const home = `${base}${isEnglish ? 'en/' : ''}`;
+const articles = `${base}${isEnglish ? 'en/articles/' : 'artigos/'}`;
+const otherLang = `${base}${isEnglish ? '' : 'en/'}`;
 ---
 <header class="site-header" data-base={base}>
   <a class="brand" href={home} aria-label="LV Engineering — início"><span class="brand-mark">LV</span><span><strong>LV Engineering</strong><small>Engineering Beyond Boundaries.</small></span></a>
   <nav aria-label="Navegação principal">
     <a href={home}>{isEnglish ? 'Home' : 'Início'}</a><a href={articles}>{isEnglish ? 'Articles' : 'Artigos'}</a>
-    {categories.map((category) => <a href={category.href}>{category.label}</a>)}
+    {categories.map((category) => <a href={isEnglish ? category.href.replace(`${base}engenharia/`, `${base}en/engineering/`) : category.href}>{category.label}</a>)}
   </nav>
   <div class="header-actions">
     <button class="icon-button search-button" type="button" aria-label={isEnglish ? 'Search' : 'Buscar'}>
