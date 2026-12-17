@@ -1,0 +1,306 @@
+---
+title: "Squads agênticas e subagentes: quando um time de IAs vence — e quando só faz barulho"
+description: "Orquestrador, subagentes, handoffs e isolamento de contexto: a arquitetura multiagente com profundidade, números publicados, modos de falha medidos, a posição contrária da Cognition e uma demo em Go comparando sequencial, paralelo e hierárquico."
+category: "ai"
+tags: ["Agentes de IA", "Multiagente", "Subagentes", "Orquestração", "Go"]
+difficulty: "advanced"
+lang: "pt"
+pubDate: 2026-12-17
+readingTime: 20
+cover: "/images/articles/squads-agenticas.jpg"
+featured: false
+translationKey: "squads-agenticas-subagentes"
+---
+
+## A sala de controle das irmãs
+
+Na capa, a Lucy está de pé como capitã de equipe: moletom roxo com a letra L, fone com microfone, prancheta debaixo do braço e o dedo apontado para um quadro enorme na parede. No quadro, um diagrama luminoso: uma caixa no topo — com uma bússola dentro — se ramifica em quatro caixas menores, cada uma com seu ícone: uma engrenagem, uma lupa, uma lâmpada, um documento com um check.
+
+Embaixo do quadro, quatro robozinhos redondos, cada um de uma cor, trabalham cada um na sua mesinha, com seu próprio monitor e sua própria pilha de papéis. Um quinto robozinho, rosa, atravessa o tapete carregando um único cartãozinho com um coração e um check — ele deixou a pilha de papéis na mesa e trouxe só o resumo. E a Vivi, a menorzinha, de moletom rosa com a letra V, está ajoelhada no canto entregando um envelopinho de tarefa para um robozinho amarelo, orgulhosa da própria squad.
+
+Essa cena é, sem tirar nem pôr, a arquitetura que este artigo destrincha. A Lucy é o **orquestrador**: ela não faz o trabalho, ela decide quem faz o quê. Os robozinhos nas mesinhas são **subagentes**: cada um com seu contexto isolado — sua mesa, sua pilha, seu monitor. O cartãozinho que o robozinho rosa carrega é o **resumo destilado** que volta para o orquestrador. E o envelopinho da Vivi é a **delegação**: uma tarefa bem delimitada, entregue a quem vai executá-la longe dos olhos de quem pediu.
+
+A pergunta que vale um artigo inteiro é: isso funciona melhor do que um agente só, trabalhando sozinho numa mesa gigante? A resposta honesta da literatura é: **depende da tarefa — e a fronteira já foi medida**. Este é um artigo para aprender, com o máximo de referências que consegui reunir: Anthropic, OpenAI, Google, Microsoft, LangChain, CrewAI, papers de debate, de escala e de falha, e a posição contrária mais famosa do tema, a da Cognition. No meio, uma demo em Go medida de verdade.
+
+## Primeiro, o vocabulário
+
+Antes dos padrões, os termos que todo mundo mistura:
+
+- **Agente**: um LLM num loop, com instruções, ferramentas e a capacidade de decidir o próximo passo sozinho. Não é um prompt; é um processo.
+- **Subagente**: um agente criado por outro agente (ou pelo seu código) para executar uma subtarefa delimitada, tipicamente com **contexto próprio e isolado**, devolvendo um resultado resumido a quem o chamou.
+- **Orquestrador (ou supervisor, ou lead)**: o agente que planeja, delega e sintetiza. Ele é dono do objetivo e da resposta final.
+- **Handoff**: transferência de controle. O agente ativo passa a conversa para um especialista, que vira o dono dela. Diferente de delegar: quem fez handoff **saiu de cena**.
+- **Squad agêntica**: o conjunto — orquestrador, subagentes, ferramentas, memória e as regras de coordenação entre eles. É um sistema distribuído cujos nós são probabilísticos. Guarde essa frase; ela explica metade das falhas.
+
+A Anthropic, no texto que virou referência do assunto, [Building effective agents](https://www.anthropic.com/research/building-effective-agents), faz uma distinção que vale ouro: **workflows** são caminhos pré-definidos em código, com LLMs dentro das etapas; **agentes** são LLMs decidindo o próprio caminho. Squad pode ser as duas coisas — e, como veremos, muitas vezes deveria ser workflow disfarçado de squad, não o contrário.
+
+## Por que subagentes existem: o problema é contexto, não inteligência
+
+O argumento mais forte a favor de subagentes não é "especialização" no sentido humano — um LLM generalista não vira especialista porque você escreveu "você é um especialista" no prompt. O argumento real é **gestão de contexto**.
+
+Contexto é recurso finito e degradável. A Anthropic chama isso de *context rot*: conforme o número de tokens na janela cresce, a capacidade do modelo de recuperar informação com precisão cai — a janela é um "orçamento de atenção" com retornos marginais decrescentes, em parte porque, para `n` tokens, o Transformer computa `n²` relações par a par ([Effective context engineering for AI agents](https://www.anthropic.com/research/effective-context-engineering-for-ai-agents)). Um estudo da Chroma avaliando 18 LLMs mostrou o mesmo fenômeno: desempenho não uniforme conforme a entrada cresce, mesmo com a complexidade da tarefa constante ([Context Rot](https://www.trychroma.com/research/context-rot)).
+
+É aqui que o robozinho da capa entra. Um subagente é uma **máquina de compressão**: ele explora extensivamente no contexto dele — dezenas de milhares de tokens de buscas, logs e arquivos — e devolve só um resumo destilado, frequentemente de 1.000 a 2.000 tokens, para o orquestrador. A Anthropic resume numa frase: *"a essência da busca é compressão"* ([How we built our multi-agent research system](https://www.anthropic.com/research/multi-agent-research-system)). O Claude Code documenta o mesmo uso: subagentes são trabalhadores delegados que executam uma tarefa lateral em contexto próprio e retornam um resumo — indicados quando a tarefa inundaria a conversa principal com material que não será referenciado de novo ([Claude Code: subagents](https://code.claude.com/docs/en/agents), [Agent SDK: subagents](https://code.claude.com/docs/en/agent-sdk/subagents)).
+
+Repare no que isso significa: o ganho não vem de o subagente ser "mais inteligente". Vem de ele **gastar tokens longe do contexto principal** e devolver só a conclusão. É o mesmo motivo pelo qual você não cola o log inteiro de um build na conversa: você pede para alguém olhar e te dizer o que quebrou.
+
+E o preço do isolamento é simétrico: contexto isolado corta ruído, mas também corta contexto relevante. Sem uma descrição de tarefa detalhada — objetivo, formato de saída, orientação de ferramentas, limites — subagentes duplicam trabalho, deixam lacunas ou procuram a coisa errada. A Anthropic registra exatamente isso no sistema de pesquisa dela. Delegação vaga é o pecado original das squads.
+
+## Os padrões de orquestração
+
+![Três padrões de orquestração: supervisor com workers, swarm com handoffs e hierárquico](/images/articles/squads-padroes.svg)
+
+### 1. Supervisor: orquestrador + workers
+
+Um agente central planeja, delega subtarefas e sintetiza. Os workers não falam com o usuário e, em geral, não falam entre si. É a Lucy e os robozinhos.
+
+É o padrão com mais nomes: a Anthropic chama de *orchestrator-workers* ([Building effective agents](https://www.anthropic.com/research/building-effective-agents)) e o usa no produto Research ([multi-agent research system](https://www.anthropic.com/research/multi-agent-research-system)); a LangChain chama de **subagents** — um agente principal coordena subagentes chamando-os como ferramentas, por padrão *stateless*, com a memória da conversa no agente principal ([LangChain: subagents](https://docs.langchain.com/oss/python/langchain/multi-agent/subagents)); o OpenAI Agents SDK chama de **agents as tools** — o manager mantém o controle e chama especialistas via `Agent.as_tool()` quando um agente deve ser dono da resposta final e combinar saídas ([OpenAI Agents SDK: orchestration](https://openai.github.io/openai-agents-python/multi_agent/)).
+
+Leitura arquitetural: é a squad com tech lead. O orquestrador é gargalo, ponto único de síntese — e ponto único de erro de decomposição. Se ele quebrar a tarefa errado, todos os workers executam a quebra errada com eficiência admirável.
+
+### 2. Swarm: handoffs entre pares
+
+Sem chefe permanente: o agente ativo transfere o controle da conversa para um par especializado. No OpenAI Agents SDK, *handoffs* são representados como ferramentas para o LLM — delegar para um "Refund Agent" vira uma tool `transfer_to_refund_agent` — e o especialista permanece ativo até outro handoff ou o fim da execução; o controle **não retorna automaticamente** a quem delegou ([OpenAI Agents SDK: handoffs](https://openai.github.io/openai-agents-python/handoffs/), [orchestration](https://openai.github.io/openai-agents-python/multi_agent/)). O Swarm original da OpenAI, hoje descrito no próprio repositório como experimental/educacional e substituído pelo Agents SDK, tinha exatamente duas primitivas: agentes e handoffs ([openai/swarm](https://github.com/openai/swarm)). A LangChain implementa o padrão como mudança dinâmica de estado e configuração ([LangChain: handoffs](https://docs.langchain.com/oss/python/langchain/multi-agent/handoffs)), e o AutoGen tem um preset `Swarm` ao lado de `RoundRobinGroupChat`, `SelectorGroupChat` e `MagenticOneGroupChat` ([AutoGen: teams](https://microsoft.github.io/autogen/dev/user-guide/agentchat-user-guide/tutorial/teams.html)).
+
+Leitura arquitetural: handoff é **roteamento de conversa**, não paralelismo. Ótimo para triagem → especialista (suporte, vendas, reembolso). Ruim se você espera que o agente original continue dono do resultado — ele saiu de cena, e loop de handoff sem dono é um modo de falha clássico.
+
+### 3. Hierárquico: líderes de líderes
+
+Supervisor de supervisores: times dentro de times. O CrewAI documenta o processo **hierarchical**, em que um manager planeja, delega, revisa saídas e avalia conclusão, sem tarefas pré-atribuídas ([CrewAI: processes](https://docs.crewai.com/v1.15.44/en/concepts/processes)). O Google ADK documenta hierarquia com `parent_agent`/`sub_agents`, com resultados retornando pela árvore via respostas de ferramenta ou estado ([Google ADK: patterns](https://adk.dev/workflows/patterns/)). A Microsoft descreve hierarquia como extensão de *hub-and-spoke*, com múltiplas camadas de orquestração ([Microsoft Learn: advanced orchestration architectures](https://learn.microsoft.com/en-us/training/modules/aaai-implement-multi-agent-orchestration-azure-ai-foundry/3-examine-advanced-orchestration-architectures)).
+
+Cuidado: hierarquia multiplica o problema central. Cada camada resume, interpreta e pode distorcer a de baixo. É o telefone sem fio organizacional — e a demo mais abaixo mede exatamente esse custo.
+
+### 4. Pipeline: etapas em ordem fixa
+
+A saída de um agente vira entrada do próximo. A Anthropic chama a versão com LLMs de *prompt chaining*, com possíveis *gates* programáticos entre etapas: troca latência por precisão em subtarefas fixas e limpas ([Building effective agents](https://www.anthropic.com/research/building-effective-agents)). CrewAI tem o processo **sequential** ([CrewAI: processes](https://docs.crewai.com/v1.15.44/en/concepts/processes)); o Microsoft Agent Framework lista cinco padrões embutidos — Sequential, Concurrent, Handoff, Group Chat e Magentic ([Microsoft Agent Framework: workflows](https://learn.microsoft.com/en-us/agent-framework/journey/workflows)); o Google ADK oferece agentes de workflow para pipelines previsíveis ou roteamento dinâmico via LLM ([Google Developers Blog: ADK](https://developers.googleblog.com/agent-development-kit-easy-to-build-multi-agent-applications/), [ADK: collaboration](https://adk.dev/workflows/collaboration/)).
+
+Leitura arquitetural: pipeline é workflow, não necessariamente squad. Se as etapas são conhecidas de antemão, **código determinístico orquestrando chamadas** tende a ser mais previsível, barato e depurável que um LLM decidindo a ordem. A própria OpenAI diz isso da orquestração via código: mais determinística e previsível em velocidade, custo e desempenho ([OpenAI Agents SDK: orchestration](https://openai.github.io/openai-agents-python/multi_agent/)).
+
+### 5. Debate, votação e ensemble
+
+Vários agentes respondem à mesma pergunta; um mecanismo agrega. A Anthropic inclui *voting* na paralelização: rodar a mesma tarefa várias vezes para obter saídas diversas e maior confiança ([Building effective agents](https://www.anthropic.com/research/building-effective-agents)). Du et al. mostraram múltiplas instâncias propondo respostas, debatendo por rodadas e convergindo, com melhora relatada em raciocínio e factualidade ([Improving Factuality and Reasoning through Multiagent Debate](https://ar5iv.labs.arxiv.org/html/2305.14325)). Li et al., em *More Agents Is All You Need*, mostram desempenho escalando com o número de agentes em *sampling-and-voting* — no GSM8K, um ensemble de 15 instâncias de um modelo de 13B atinge acurácia comparável à do modelo de 70B, segundo o paper ([arXiv:2402.05120](https://arxiv.org/html/2402.05120)).
+
+É o padrão mais fácil de precificar — N vezes o custo de uma resposta — e o mais fácil de desperdiçar: votação entre agentes que compartilham o mesmo viés só produz confiança falsa com mais casas decimais.
+
+### 6. Group chat e Magentic
+
+Um modelo escolhe quem fala a seguir, ou um orquestrador generalista gerencia especialistas de web, arquivos e código, revisando o plano conforme o progresso. É o `SelectorGroupChat` e o `MagenticOneGroupChat` do AutoGen ([AutoGen: teams](https://microsoft.github.io/autogen/dev/user-guide/agentchat-user-guide/tutorial/teams.html)); no Magentic-One, o Orchestrator cria o plano, delega a agentes como WebSurfer, FileSurfer e Coder, acompanha o progresso e revisa o plano ([Magentic-One](https://microsoft.github.io/autogen/0.4.8/user-guide/agentchat-user-guide/magentic-one.html)). Poderoso para tarefa aberta; é também onde mora a maior parte das histórias de terror de custo.
+
+A LangChain, aliás, organiza o espaço inteiro em quatro padrões — **Subagents, Handoffs, Skills e Router** ([LangChain: multi-agent](https://docs.langchain.com/oss/python/langchain/multi-agent)) — e o terceiro merece destaque: **Skills** é um único agente no controle, carregando prompts e conhecimento especializados sob demanda. É a alternativa que muita gente pula: antes de criar um agente novo, talvez você só precise de contexto novo no agente que já tem.
+
+## Memória: isolada, compartilhada, estruturada ou externa
+
+Quatro desenhos que vivem sendo confundidos:
+
+1. **Contexto isolado + retorno resumido** — o subagente não vê a conversa do pai; devolve resumo. Anthropic Research e Claude Code, acima.
+2. **Histórico compartilhado** — todos veem as mensagens de todos. Maximiza contexto comum e também maximiza custo e *context rot*.
+3. **Estado estruturado compartilhado** — agentes leem e escrevem um estado tipado, em vez de depender só do transcript. No Google ADK, o pipeline sequencial usa *Shared Session State*: agentes escrevem via `output_key` e os seguintes leem de `context.state` ([ADK: patterns](https://adk.dev/workflows/patterns/)). Na LangChain, no padrão subagents, a memória da conversa fica no agente principal e os subagentes são *stateless* por padrão ([LangChain: subagents](https://docs.langchain.com/oss/python/langchain/multi-agent/subagents)).
+4. **Memória externa e artefatos** — plano, notas e resultados vivem fora da janela, em arquivo ou banco; agentes trocam referências leves. A Anthropic recomenda resumir fases concluídas e guardar o essencial em memória externa, e propõe que subagentes gravem o trabalho em sistemas externos e passem referências ao coordenador, minimizando o telefone sem fio e o custo de copiar saídas grandes pelo histórico ([multi-agent research system](https://www.anthropic.com/research/multi-agent-research-system)). Em context engineering, as três técnicas para horizonte longo são **compactação, anotações estruturadas e arquiteturas multiagente** — cada uma para um tipo de tarefa ([Effective context engineering](https://www.anthropic.com/research/effective-context-engineering-for-ai-agents)).
+
+Há ainda o **blackboard**, herdado da IA clássica: agentes compartilham um quadro comum e são selecionados conforme o conteúdo dele, até consenso ([Han et al.](https://arxiv.org/html/2507.01701v1)); numa variante para descoberta de dados, o agente central posta pedidos no quadro e subordinados se voluntariam conforme a capacidade, com melhora relativa relatada de 13% a 57% em sucesso ponta a ponta sobre o melhor baseline ([Salemi et al.](https://arxiv.org/pdf/2510.01285)). Blackboard troca "quem manda em quem" por "quem reage ao estado" — flexível quando a forma do problema é desconhecida, e um pesadelo de governança: quem escreve, quem sobrescreve, o que é verdade, quando parar.
+
+## Os números publicados (com o contexto deles)
+
+### Anthropic: ganho grande, conta grande
+
+O sistema de Research da Anthropic — lead agent coordenando subagentes em paralelo, cada um com janela própria — superou um agente único em **90,2%** na avaliação interna de pesquisa deles, com Claude Opus 4 como líder e Sonnet 4 como subagentes. Caveat obrigatório: é eval interna, em tarefa de pesquisa aberta, que é justamente o formato que favorece paralelismo. Não é um número universal de squads.
+
+Os outros números do mesmo texto são ainda mais instrutivos:
+
+- Na análise do BrowseComp, três fatores explicaram **95% da variância** de desempenho — e **uso de tokens sozinho explicou 80%**. Tradução: boa parte da vantagem multiagente é conseguir **gastar mais computação em paralelo** do que uma janela só permite.
+- Agentes usam cerca de **4× mais tokens que um chat**; sistemas multiagente, cerca de **15×**.
+- Dois níveis de paralelismo — líder criando 3 a 5 subagentes, subagentes usando 3+ ferramentas em paralelo — cortaram o tempo de pesquisa em **até 90%** em consultas complexas.
+- As regras de escala embutidas nos prompts: fato simples = 1 agente, 3–10 tool calls; comparação = 2–4 subagentes; pesquisa complexa = 10+ subagentes. Orçamento de esforço proporcional à complexidade, explícito no prompt.
+- E o limite declarado pela própria Anthropic: multiagente exige tarefa com valor alto o bastante para pagar a conta; domínios que exigem contexto compartilhado por todos ou muitas dependências entre agentes não são bons candidatos hoje; a maioria das tarefas de código tem menos paralelismo verdadeiro que pesquisa.
+
+Fonte de todos: [How we built our multi-agent research system](https://www.anthropic.com/research/multi-agent-research-system).
+
+### Kim et al.: a fronteira, medida
+
+O estudo mais útil para decidir é *Towards a Science of Scaling Agent Systems* (Kim et al., Google Research/MIT/DeepMind): avaliação controlada de arquiteturas Single, Independent, Centralized, Decentralized e Hybrid em benchmarks distintos. Na versão v1 do paper (180 configurações, quatro benchmarks — Finance-Agent, BrowseComp-Plus, PlanCraft e Workbench), os achados são:
+
+- **Coordenação centralizada melhora em 80,9%** tarefas paralelizáveis, como raciocínio financeiro decomponível.
+- Em tarefas de **raciocínio sequencial, todas as variantes multiagente degradaram o desempenho em 39–70%**.
+- **Amplificação de erro depende da topologia**: agentes independentes amplificam erros 17,2×; coordenação centralizada contém em 4,4×.
+- **Saturação**: quando o baseline de agente único passa de ~45%, a coordenação rende retorno decrescente ou negativo.
+- Sob orçamento fixo, tarefas pesadas em ferramentas sofrem desproporcionalmente com o overhead de coordenação.
+
+Fonte: [arXiv:2512.08296v1](https://arxiv.org/abs/2512.08296v1). (O paper tem versões posteriores com mais configurações e benchmarks; aqui cito só os números da v1, sem misturar versões.)
+
+Juntando os dois estudos, a fronteira fica nítida: **squad vence em tarefa larga, decomponível e paralelizável; perde em tarefa sequencial, acoplada e dependente de decisões implícitas compartilhadas.**
+
+## Demo em Go: sequencial vs paralelo vs hierárquico, medido
+
+Para sair do abstrato, simulei a squad em Go. São 12 subtarefas de pesquisa com latências determinísticas de 90 a 320 ms (como chamadas a modelo/ferramenta), executadas de três formas. O custo simulado em tokens de entrada: system prompt de 2.000 tokens por agente, resultado bruto de 3.000 tokens por subtarefa, resumo de 300 tokens por subagente. No agente único, o contexto acumula tudo e cada passo relê o que já viu — custo quadrático. Na squad, cada worker vê só a sua subtarefa e o orquestrador lê só resumos. Na hierárquica, há um nível extra de resumo e handoffs de 25 ms.
+
+```go
+// worker isolado: contexto próprio, devolve só o resumo.
+func worker(ms int) int {
+	trabalhar(ms)
+	return systemPrompt + bruto // lê system + sua subtarefa
+}
+
+// Squad paralela: N workers com fila compartilhada; o orquestrador
+// lê apenas os resumos na síntese.
+func paralela(n int) resultado {
+	fila := make(chan int, len(latencias))
+	for _, ms := range latencias {
+		fila <- ms
+	}
+	close(fila)
+
+	var mu sync.Mutex
+	tokens, chamadas := 0, 0
+	var wg sync.WaitGroup
+	for w := 0; w < n; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for ms := range fila {
+				custo := worker(ms)
+				mu.Lock()
+				tokens += custo
+				chamadas++
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+	// síntese do orquestrador: system + 12 resumos
+	tokens += systemPrompt + len(latencias)*resumo
+	chamadas++
+	return resultado{tempo: time.Since(inicio), tokensIn: tokens, chamadas: chamadas}
+}
+```
+
+Resultado medido (duas execuções, números estáveis):
+
+| Estratégia | Tempo | Speedup | Tokens de entrada | Chamadas |
+|---|---|---|---|---|
+| 1 agente sequencial | 2,40 s | 1,0× | 296.000 | 13 |
+| Squad paralela (2 workers) | 1,25 s | 1,9× | 65.600 | 13 |
+| Squad paralela (4 workers) | 0,72 s | 3,3× | 65.600 | 13 |
+| Squad paralela (12 workers) | 0,32 s | 7,5× | 65.600 | 13 |
+| Hierárquica (3 líderes) | 0,40 s | 6,1× | 72.500 | 16 |
+
+Três leituras honestas dessa tabela:
+
+1. **Paralelismo compra tempo, com teto.** Com 12 workers, o tempo cai para a latência da subtarefa mais lenta (320 ms) — speedup de 7,5×, não 12×. É a lei de Amdahl com roupa de agente: a cauda manda.
+2. **Isolamento compra contexto.** Os mesmos 12 trabalhos custam 296 mil tokens de entrada no contexto único que acumula tudo, contra 65,6 mil na squad — **4,5× menos** — porque ninguém relê o resultado bruto alheio. Repare que o número de chamadas é o mesmo; o que muda é *quanto cada chamada lê*.
+3. **Hierarquia cobra pedágio.** A versão com líderes é mais rápida que 4 workers planos (mais paralelismo), mas gasta *mais* tokens que a squad plana (72,5 mil vs. 65,6 mil) e faz mais chamadas: cada camada de resumo é uma chamada a mais. O que ela compra é o contexto do topo ainda menor — 3 resumos em vez de 12. Hierarquia é otimização de contexto do topo, não de custo total.
+
+E o caveat que separa simulação de produção: aqui o trabalho total é fixo. No mundo real, subagentes **exploram mais** do que o agente único exploraria — é por isso que a Anthropic mede 15× tokens, e não menos. A demo isola o efeito do isolamento; o efeito comportamental (agente com contexto fresco e orçamento próprio vai mais longe) joga para o outro lado. Os dois efeitos são reais; qual domina depende do seu orçamento de esforço.
+
+## Modos de falha: o que quebra, medido
+
+### MAST: a taxonomia empírica
+
+Cemri et al., em *Why Do Multi-Agent LLM Systems Fail?*, anotaram mais de 1.600 traces de 7 frameworks populares e derivaram a taxonomia **MAST**: 14 modos de falha em 3 categorias — problemas de desenho do sistema (~44,2% das falhas), desalinhamento entre agentes (~32,3%) e verificação de tarefa (~23,5%). Os modos mais frequentes: **repetição de etapa (15,7%)**, descompasso entre raciocínio e ação (13,2%), **não saber quando parar (12,4%)** e desobediência à especificação da tarefa (11,8%) ([arXiv:2503.13657](https://arxiv.org/abs/2503.13657)).
+
+A leitura que importa: a maior parte da falha não é "o modelo é burro". É desenho, coordenação e verificação — ou seja, engenharia de software: contrato, condição de término, idempotência, teste de aceitação. Squad sem critério de parada é loop com orçamento.
+
+### O que a Anthropic viu em produção
+
+Do mesmo texto do sistema de Research, o catálogo de desastres iniciais: agentes gerando **50 subagentes para consultas simples**, vasculhando a web atrás de fontes inexistentes, distraindo uns aos outros com atualizações excessivas; instruções vagas gerando buscas duplicadas; agentes continuando a trabalhar já tendo resultado suficiente; pequenas mudanças no líder alterando o comportamento dos subagentes de forma imprevisível; e o ponto estrutural — agentes são *stateful* e **erros se compõem**, então reiniciar do zero é caro e você precisa de retry e checkpoint a partir do ponto da falha. Execução síncrona cria gargalo (um subagente lento bloqueia tudo); assíncrona resolve o gargalo e traz coordenação de resultados, consistência de estado e propagação de erro ([multi-agent research system](https://www.anthropic.com/research/multi-agent-research-system)).
+
+Os papers clássicos de 2023 já nasceram desse problema: o MetaGPT parte da alucinação em cascata ao encadear LLMs e responde com SOPs — procedimentos padronizados codificados em prompts, papéis definidos e saídas modulares verificáveis ([MetaGPT](https://arxiv.org/pdf/2308.00352.pdf)); o ChatDev usa *chat chain* e *communicative dehallucination* — pedir detalhes antes de responder ([ChatDev](https://arxiv.org/abs/2307.07924)); o CAMEL explora cooperação por role-playing com *inception prompting* ([CAMEL](https://arxiv.org/abs/2303.17760?context=cs)). São de 2023, com modelos muito mais fracos: valem como origem dos padrões — papéis, SOP, contrato de comunicação — não como evidência de desempenho hoje.
+
+Síntese dos modos de falha, com nome e sobrenome:
+
+- **Loop/repetição** — MAST, 15,7%. Antídoto: detecção de passo repetido, orçamento de turnos.
+- **Não saber parar** — MAST, 12,4%; Anthropic, 50 subagentes para pergunta simples. Antídoto: condição de término explícita e orçamento de esforço por complexidade.
+- **Deriva de objetivo** — MAST, 11,8% + categoria inteira de desalinhamento. Antídoto: delegação com objetivo, formato de saída e limites escritos.
+- **Custo explosivo** — Anthropic, ~15× tokens. Antídoto: teto de tokens por tarefa, medido, não estimado.
+- **Erro composto** — Anthropic; Kim et al. medem amplificação de 17,2× sem coordenação central, 4,4× com ela. Antídoto: verificação centralizada e independente.
+- **Overhead de coordenação** — Kim et al.: acima de ~45% de baseline single-agent, coordenar tende a render negativo.
+
+## A posição contrária: "Don't Build Multi-Agents"
+
+Em junho de 2025, um dia depois do texto da Anthropic, Walden Yan, da Cognition (a empresa do Devin), publicou o contraponto mais citado do tema: [*Don't Build Multi-Agents*](https://cognition.ai/blog/dont-build-multi-agents). Dois princípios:
+
+1. **Compartilhe contexto — e compartilhe traces completos do agente, não só mensagens individuais.**
+2. **Ações carregam decisões implícitas, e decisões conflitantes geram resultados ruins.**
+
+O exemplo é um clone de Flappy Bird dividido entre dois subagentes: um constrói um fundo estilo Super Mario, o outro constrói um pássaro incompatível com ele, e o agente final herda a tarefa de reconciliar dois mal-entendidos. Mesmo compartilhando o contexto inicial, subagentes paralelos não veem o que o outro está fazendo — cada um toma decisões implícitas plausíveis que não compõem. A prescrição: **agente linear de thread única**, com contexto contínuo e, para tarefas muito longas, um modelo dedicado a comprimir o histórico em detalhes, eventos e decisões-chave.
+
+É um ensaio de opinião de uma empresa que vende um agente de código — não é estudo controlado. Mas o mecanismo que ele nomeia, decisões implícitas conflitantes, é exatamente o que MAST e Kim et al. depois mediram por outras vias. E repare que nem a Anthropic discorda do ponto de partida: *Building effective agents* manda encontrar a solução mais simples possível e só aumentar a complexidade quando necessário, lembrando que frameworks podem esconder prompts e respostas, dificultar debug e tentar você a adicionar complexidade desnecessária ([Building effective agents](https://www.anthropic.com/research/building-effective-agents)). A LangChain diz o mesmo nas docs: poucos domínios e poucas ferramentas, um agente só ([LangChain: subagents](https://docs.langchain.com/oss/python/langchain/multi-agent/subagents)).
+
+A reconciliação prática que emerge de todas as fontes: **paralelize leitura, não decisão.** Subagente somente leitura respondendo pergunta bem definida — pesquisar, revisar, extrair — é o caso que funciona em todo lugar. Escrita acoplada, com estado compartilhado e decisões implícitas, quer thread única.
+
+## Avaliação e observabilidade: sem isso, é torcida
+
+Sistemas multiagente quebram a avaliação tradicional: com o mesmo ponto de partida, agentes podem seguir caminhos válidos completamente diferentes, então não dá para exigir "entrada X → caminho Y → saída Z". É preciso julgar **resultado certo por processo razoável** ([Anthropic](https://www.anthropic.com/research/multi-agent-research-system)). O que a Anthropic relata da prática deles:
+
+- Comece com amostras pequenas — cerca de 20 consultas representativas — porque no início um ajuste de prompt pode mover o sucesso de 30% para 80%.
+- **LLM-as-judge** com rubrica (precisão factual, citações, completude, qualidade das fontes, eficiência de ferramentas) para avaliar centenas de saídas de forma consistente.
+- **Avaliação humana** para o que a automação perde — foram humanos que notaram os agentes preferindo fazendas de conteúdo otimizadas para SEO a fontes autoritativas.
+- Para agentes que mutam estado, **avaliação de estado final** com checkpoints, em vez de análise turno a turno.
+
+E tracing como requisito, não luxo: agentes são não determinísticos entre execuções mesmo com prompts idênticos, e foi o tracing completo de produção que permitiu à Anthropic diagnosticar falhas. O OpenAI Agents SDK traz tracing embutido — gerações, tool calls, handoffs, guardrails, cada um com seu span ([OpenAI Agents SDK: tracing](https://openai.github.io/openai-agents-python/tracing/)) — e recomenda transformar falhas encontradas nos traces em casos de avaliação, rodando os mesmos casos antes e depois de cada mudança ([orchestration](https://openai.github.io/openai-agents-python/multi_agent/)).
+
+O que medir numa squad, derivado das fontes: estado final correto; delegações, duplicação e lacunas; tokens e tool calls por tarefa e por subagente; tempo bloqueado esperando o subagente mais lento; terminação (parou quando devia?); verificação independente ou só autoconfirmação; e falha classificada no vocabulário da MAST, em vez de "o agente alucinou".
+
+## Guia de decisão
+
+| Pergunta | Se sim | Padrão provável |
+|---|---|---|
+| As subtarefas são independentes e paralelizáveis? | Sim | Orquestrador + workers em paralelo |
+| É triagem e o especialista deve assumir a conversa? | Sim | Handoff / swarm |
+| As etapas são fixas e conhecidas? | Sim | Pipeline em código, não squad autônoma |
+| Precisa de várias opiniões sobre a mesma resposta? | Sim | Votação/debate, com orçamento explícito |
+| O trabalho investigativo poluiria o contexto principal? | Sim | Subagente somente leitura, retorno resumido |
+| Todos precisam das mesmas decisões implícitas? | Sim | Agente único, thread única |
+| A tarefa é sequencial, cada passo depende do anterior? | Sim | Agente único ou pipeline com gates |
+| Ninguém sabe de antemão quem tem a informação? | Talvez | Blackboard, com governança de escrita |
+| O valor da tarefa paga ~15× tokens? | Não | Não use multiagente |
+
+E as regras que eu colaria na parede da sala de controle da Lucy:
+
+1. **Comece com um agente.** Adicione agentes para corrigir um problema medido — contexto estourando, latência, cobertura — não um hipotético.
+2. **Paralelize leitura, não decisão.** Escrita acoplada quer dono único.
+3. **Delegação é contrato**: objetivo, formato de saída, ferramentas permitidas, limites e condição de término, por escrito, em toda subtarefa.
+4. **Orçamento explícito**: teto de subagentes, de turnos e de tokens por complexidade da tarefa — no prompt e no código.
+5. **Resumo na volta, artefato no disco**: o orquestrador lê conclusões; o material bruto fica referenciado fora do contexto.
+6. **Verificação independente**: quem produz não é quem aprova; e o verificador precisa poder dizer "não".
+7. **Trace tudo**: sem trace por subagente, você não tem uma squad, tem uma caixa-preta com várias bocas.
+
+## Fechando a sala de controle
+
+Volta para a capa: a Lucy de prancheta, os robozinhos nas mesinhas, o cartãozinho de resumo atravessando o tapete, a Vivi entregando o envelopinho. A cena é fofa, mas repare no que ela **não** mostra: nenhum robozinho falando com outro robozinho, nenhum deles decidindo o objetivo, nenhum deles escrevendo no quadro. O quadro é da Lucy. A squad funciona porque a coordenação é central, as tarefas são independentes, o retorno é resumido e alguém — a Lucy — é dona do resultado.
+
+É essa a lição que Anthropic, Cognition, Kim et al. e a MAST contam, cada um do seu ângulo: squad agêntica não é "mais inteligência". É uma troca — contexto isolado, paralelismo e cobertura, pagos com tokens, coordenação e erro composto. Quando a tarefa é larga e decomponível, a troca é excelente. Quando é sequencial e acoplada, você só contratou mais gente para discordar em paralelo.
+
+Monte a squad quando a mesa de um agente só não couber mais. Até lá, um agente bem alimentado de contexto, com boas ferramentas e um loop honesto, ganha da maioria dos enxames.
+
+## Referências
+
+**Guias e sistemas em produção**
+
+- Anthropic — [How we built our multi-agent research system](https://www.anthropic.com/research/multi-agent-research-system)
+- Anthropic — [Building effective agents](https://www.anthropic.com/research/building-effective-agents)
+- Anthropic — [Effective context engineering for AI agents](https://www.anthropic.com/research/effective-context-engineering-for-ai-agents)
+- Cognition — [Don't Build Multi-Agents](https://cognition.ai/blog/dont-build-multi-agents)
+- Claude Code — [Subagents](https://code.claude.com/docs/en/agents) e [Agent SDK: subagents](https://code.claude.com/docs/en/agent-sdk/subagents)
+- Chroma — [Context Rot](https://www.trychroma.com/research/context-rot)
+
+**Frameworks e documentação oficial**
+
+- OpenAI Agents SDK — [Agent orchestration](https://openai.github.io/openai-agents-python/multi_agent/), [Handoffs](https://openai.github.io/openai-agents-python/handoffs/), [Tracing](https://openai.github.io/openai-agents-python/tracing/)
+- OpenAI — [Swarm](https://github.com/openai/swarm) (experimental, substituído pelo Agents SDK)
+- LangChain — [Multi-agent patterns](https://docs.langchain.com/oss/python/langchain/multi-agent), [Subagents](https://docs.langchain.com/oss/python/langchain/multi-agent/subagents), [Handoffs](https://docs.langchain.com/oss/python/langchain/multi-agent/handoffs)
+- Google ADK — [Patterns](https://adk.dev/workflows/patterns/), [Collaboration](https://adk.dev/workflows/collaboration/), [anúncio oficial](https://developers.googleblog.com/agent-development-kit-easy-to-build-multi-agent-applications/)
+- Microsoft — [Agent Framework: workflows](https://learn.microsoft.com/en-us/agent-framework/journey/workflows), [advanced orchestration architectures](https://learn.microsoft.com/en-us/training/modules/aaai-implement-multi-agent-orchestration-azure-ai-foundry/3-examine-advanced-orchestration-architectures)
+- AutoGen — [Teams](https://microsoft.github.io/autogen/dev/user-guide/agentchat-user-guide/tutorial/teams.html), [Magentic-One](https://microsoft.github.io/autogen/0.4.8/user-guide/agentchat-user-guide/magentic-one.html)
+- CrewAI — [Processes](https://docs.crewai.com/v1.15.44/en/concepts/processes)
+
+**Papers**
+
+- Kim et al. — [Towards a Science of Scaling Agent Systems](https://arxiv.org/abs/2512.08296v1)
+- Cemri et al. — [Why Do Multi-Agent LLM Systems Fail? (MAST)](https://arxiv.org/abs/2503.13657)
+- Du et al. — [Improving Factuality and Reasoning through Multiagent Debate](https://ar5iv.labs.arxiv.org/html/2305.14325)
+- Li et al. — [More Agents Is All You Need](https://arxiv.org/html/2402.05120)
+- Hong et al. — [MetaGPT](https://arxiv.org/pdf/2308.00352.pdf)
+- Qian et al. — [ChatDev](https://arxiv.org/abs/2307.07924)
+- Li et al. — [CAMEL](https://arxiv.org/abs/2303.17760?context=cs)
+- Han et al. — [blackboard em sistemas multiagente com LLMs](https://arxiv.org/html/2507.01701v1)
+- Salemi et al. — [blackboard para descoberta de informação](https://arxiv.org/pdf/2510.01285)
