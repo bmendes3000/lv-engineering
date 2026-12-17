@@ -6,4 +6,5 @@ export default defineConfig({
   site: 'https://lvengineering.is-a.dev',
   integrations: [mdx(), sitemap()],
   trailingSlash: 'always',
+  // Português vive na raiz, sem prefixo /pt/; inglês em /en/.
 });

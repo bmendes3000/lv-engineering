@@ -3,6 +3,18 @@ import Header from '../components/Header.astro';
 import '../styles/global.css';
 const base = (import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : import.meta.env.BASE_URL + '/');
 const { title = 'LV Engineering', description = 'Engenharia de software, cloud, infraestrutura, IA e finanças digitais.', lang = 'pt' } = Astro.props;
+// Canonical + hreflang: PT na raiz, EN em /en/, com os segmentos
+// traduzidos (artigos<->articles, engenharia<->engineering, sobre<->about).
+const site = Astro.site ?? new URL('https://lvengineering.is-a.dev');
+const path = Astro.url.pathname.replace(base === '/' ? /^\// : new RegExp('^' + base), '');
+const segPtToEn = { artigos: 'articles', engenharia: 'engineering', sobre: 'about' };
+const segEnToPt = { articles: 'artigos', engineering: 'engenharia', about: 'sobre' };
+const translate = (p: string, map: Record<string, string>) => p.split('/').map((seg) => map[seg] ?? seg).join('/');
+const ptPath = lang === 'en' ? translate(path.replace(/^en\//, ''), segEnToPt) : path;
+const enPath = 'en/' + (lang === 'en' ? path.replace(/^en\//, '') : translate(path, segPtToEn));
+const canonical = new URL(base + path, site);
+const altPt = new URL(base + ptPath, site);
+const altEn = new URL(base + enPath, site);
 ---
 <!doctype html>
 <html lang={lang}>
@@ -11,6 +23,10 @@ const { title = 'LV Engineering', description = 'Engenharia de software, cloud, 
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
     <meta name="theme-color" content="#7856d8" />
+    <link rel="canonical" href={canonical} />
+    <link rel="alternate" hreflang="pt-BR" href={altPt} />
+    <link rel="alternate" hreflang="en" href={altEn} />
+    <link rel="alternate" hreflang="x-default" href={altPt} />
     <link rel="icon" type="image/svg+xml" href={`${base}favicon.svg`} />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
