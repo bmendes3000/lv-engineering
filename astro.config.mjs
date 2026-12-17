@@ -4,14 +4,7 @@ import sitemap from '@astrojs/sitemap';
 
 export default defineConfig({
   site: 'https://lvengineering.is-a.dev',
-  integrations: [
-    mdx(),
-    sitemap({
-      // Redirects legados /pt/* não entram no sitemap.
-      filter: (page) => !new URL(page).pathname.startsWith('/pt/'),
-    }),
-  ],
+  integrations: [mdx(), sitemap()],
   trailingSlash: 'always',
-  // Português vive na raiz; /pt/* são páginas-stub de redirect
-  // em src/pages/pt/ para não quebrar links já compartilhados.
+  // Português vive na raiz, sem prefixo /pt/; inglês em /en/.
 });
