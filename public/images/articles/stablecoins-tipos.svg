@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" role="img" aria-label="Três tipos de stablecoin e o que segura o preço de cada uma">
+  <rect width="1200" height="560" fill="#F7F5FC"/>
+  <text x="30" y="40" font-family="system-ui, sans-serif" font-size="22" font-weight="700" fill="#2E2A4A">Três desenhos, três promessas</text>
+  <text x="30" y="66" font-family="system-ui, sans-serif" font-size="14" fill="#6B6588">A pergunta certa não é “é estável?” — é “o que acontece se todo mundo resgatar junto?”</text>
+
+  <rect x="30" y="100" width="365" height="360" rx="14" fill="#E7F4EC" stroke="#2F7D4F" stroke-width="1.5"/>
+  <text x="58" y="145" font-family="system-ui, sans-serif" font-size="18" font-weight="700" fill="#2E2A4A">Fiat-backed</text>
+  <text x="58" y="172" font-family="system-ui, sans-serif" font-size="13" fill="#6B6588">USDT · USDC</text>
+  <text x="58" y="215" font-family="system-ui, sans-serif" font-size="14" fill="#2E2A4A">Reservas fora da chain:</text>
+  <text x="58" y="242" font-family="system-ui, sans-serif" font-size="14" fill="#2E2A4A">caixa e títulos curtos</text>
+  <text x="58" y="285" font-family="system-ui, sans-serif" font-size="14" fill="#2E2A4A">Mint/redeem com o emissor</text>
+  <text x="58" y="328" font-family="system-ui, sans-serif" font-size="14" fill="#2E2A4A">Risco central: emissor,</text>
+  <text x="58" y="352" font-family="system-ui, sans-serif" font-size="14" fill="#2E2A4A">banco da reserva, freeze</text>
+  <text x="58" y="412" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#2F7D4F">Confiança auditável</text>
+
+  <rect x="418" y="100" width="365" height="360" rx="14" fill="#DCE9F7" stroke="#2E2A4A" stroke-width="1.5"/>
+  <text x="446" y="145" font-family="system-ui, sans-serif" font-size="18" font-weight="700" fill="#2E2A4A">Cripto-colateralizada</text>
+  <text x="446" y="172" font-family="system-ui, sans-serif" font-size="13" fill="#6B6588">DAI · USDS (Sky, ex-Maker)</text>
+  <text x="446" y="215" font-family="system-ui, sans-serif" font-size="14" fill="#2E2A4A">Colateral on-chain maior</text>
+  <text x="446" y="242" font-family="system-ui, sans-serif" font-size="14" fill="#2E2A4A">que a dívida (ex.: 150%+)</text>
+  <text x="446" y="285" font-family="system-ui, sans-serif" font-size="14" fill="#2E2A4A">Liquidação automática</text>
+  <text x="446" y="328" font-family="system-ui, sans-serif" font-size="14" fill="#2E2A4A">Risco central: queda rápida</text>
+  <text x="446" y="352" font-family="system-ui, sans-serif" font-size="14" fill="#2E2A4A">do colateral e oráculo</text>
+  <text x="446" y="412" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#2E2A4A">Confiança verificável</text>
+
+  <rect x="806" y="100" width="365" height="360" rx="14" fill="#FDECEA" stroke="#C0392B" stroke-width="1.5"/>
+  <text x="834" y="145" font-family="system-ui, sans-serif" font-size="18" font-weight="700" fill="#2E2A4A">Algorítmica pura</text>
+  <text x="834" y="172" font-family="system-ui, sans-serif" font-size="13" fill="#6B6588">UST (Terra) — colapsou em 2022</text>
+  <text x="834" y="215" font-family="system-ui, sans-serif" font-size="14" fill="#2E2A4A">Sem reserva dura: o peg</text>
+  <text x="834" y="242" font-family="system-ui, sans-serif" font-size="14" fill="#2E2A4A">dependia de outro token</text>
+  <text x="834" y="285" font-family="system-ui, sans-serif" font-size="14" fill="#2E2A4A">Mint do token irmão</text>
+  <text x="834" y="328" font-family="system-ui, sans-serif" font-size="14" fill="#2E2A4A">Risco central: espiral da</text>
+  <text x="834" y="352" font-family="system-ui, sans-serif" font-size="14" fill="#2E2A4A">morte quando a fé acaba</text>
+  <text x="834" y="412" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#C0392B">Confiança reflexiva</text>
+
+  <text x="600" y="520" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" fill="#6B6588">Híbridas misturam os desenhos — e herdam os riscos dos dois lados.</text>
+</svg>

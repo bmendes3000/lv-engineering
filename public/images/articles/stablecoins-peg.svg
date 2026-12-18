@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" role="img" aria-label="Arbitragem de peg: mint e redeem a um dólar">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#2E2A4A"/></marker>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#2F7D4F"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#C0392B"/></marker>
+  </defs>
+  <rect width="1200" height="560" fill="#F7F5FC"/>
+  <text x="30" y="40" font-family="system-ui, sans-serif" font-size="22" font-weight="700" fill="#2E2A4A">O peg se defende com arbitragem</text>
+  <text x="30" y="66" font-family="system-ui, sans-serif" font-size="14" fill="#6B6588">Mint e redeem a US$ 1,00 criam um elástico: desviar do par vira lucro para quem corrige.</text>
+
+  <rect x="430" y="105" width="340" height="105" rx="14" fill="#E6E0F5" stroke="#2E2A4A" stroke-width="1.5"/>
+  <text x="600" y="142" text-anchor="middle" font-family="system-ui, sans-serif" font-size="18" font-weight="700" fill="#2E2A4A">Emissor / protocolo</text>
+  <text x="600" y="170" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" fill="#2E2A4A">mint a US$ 1,00 · redeem a US$ 1,00</text>
+  <text x="600" y="192" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" fill="#6B6588">reservas ou colateral atrás</text>
+
+  <rect x="60" y="330" width="460" height="150" rx="14" fill="#FDECEA" stroke="#C0392B" stroke-width="1.5"/>
+  <text x="90" y="368" font-family="system-ui, sans-serif" font-size="17" font-weight="700" fill="#C0392B">Preço cai para US$ 0,98</text>
+  <text x="90" y="398" font-family="system-ui, sans-serif" font-size="14" fill="#2E2A4A">1. Arbitrador compra barato no mercado</text>
+  <text x="90" y="424" font-family="system-ui, sans-serif" font-size="14" fill="#2E2A4A">2. Resgata (redeem/burn) a US$ 1,00</text>
+  <text x="90" y="450" font-family="system-ui, sans-serif" font-size="14" fill="#2E2A4A">3. Oferta encolhe → preço volta para cima</text>
+
+  <rect x="680" y="330" width="460" height="150" rx="14" fill="#E7F4EC" stroke="#2F7D4F" stroke-width="1.5"/>
+  <text x="710" y="368" font-family="system-ui, sans-serif" font-size="17" font-weight="700" fill="#2F7D4F">Preço sobe para US$ 1,02</text>
+  <text x="710" y="398" font-family="system-ui, sans-serif" font-size="14" fill="#2E2A4A">1. Arbitrador emite (mint) a US$ 1,00</text>
+  <text x="710" y="424" font-family="system-ui, sans-serif" font-size="14" fill="#2E2A4A">2. Vende caro no mercado</text>
+  <text x="710" y="450" font-family="system-ui, sans-serif" font-size="14" fill="#2E2A4A">3. Oferta cresce → preço volta para baixo</text>
+
+  <path d="M 500 210 C 420 270, 340 290, 300 326" fill="none" stroke="#C0392B" stroke-width="2.5" marker-end="url(#r)"/>
+  <path d="M 700 210 C 780 270, 860 290, 900 326" fill="none" stroke="#2F7D4F" stroke-width="2.5" marker-end="url(#g)"/>
+  <text x="600" y="530" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" fill="#6B6588">Sem resgate crível a US$ 1,00, o elástico arrebenta: é o depeg.</text>
+</svg>
