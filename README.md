@@ -8,7 +8,6 @@ Uma publicação independente sobre software engineering, infraestrutura, cloud,
 - Astro + TypeScript
 - Markdown / MDX para conteúdo
 - Shiki (syntax highlighting nativo do Astro)
-- Mermaid (adicionar diagramas quando necessário)
 - Pagefind para indexação de busca estática
 - GitHub Actions + GitHub Pages
 - Domínio personalizado: `lvengineering.is-a.dev`
@@ -158,7 +157,7 @@ O código pode ser distribuído sob MIT após decisão do mantenedor. A marca, o
 
 ## Visual identity — official direction
 
-The visual system follows the LV Engineering editorial homepage: lavender/purple palette, custom LV mark, illustrated hero with Laura, Valentina and LV Tech Dog, six engineering domains, latest-article spotlight, featured list and image-led article cards. The hero illustration is a local SVG (`public/images/lv-hero.svg`) and article covers are local assets under `public/images/articles/`.
+The visual system follows the LV Engineering editorial homepage: lavender/purple palette, custom LV mark, illustrated hero with Laura, Valentina and LV Tech Dog, six engineering domains, latest-article spotlight, featured list and image-led article cards. The hero illustration is a local image (`public/images/lv-hero.jpg`) and article covers are local assets under `public/images/articles/`.
 
 ## GitHub Pages setup
 
