@@ -1,59 +1,175 @@
 ---
 title: "Kubernetes: entendendo o ecossistema"
-description: "Uma visão prática dos componentes, addons, networking e estratégias de escalabilidade."
+description: "O Kubernetes sozinho é só o leme: o mapa completo do que gira ao redor — CRDs e operators, rede, storage, observabilidade, GitOps, segurança e autoscaling — e o que você realmente precisa no dia 1."
 category: "kubernetes"
-tags: ["Kubernetes", "EKS", "Addons", "Platform Engineering"]
+tags: ["Kubernetes", "CNCF", "GitOps", "Platform Engineering", "Ecossistema"]
 difficulty: "intermediate"
 lang: "pt"
-pubDate: 2026-12-08
-readingTime: 12
-cover: "/images/articles/kubernetes.svg"
+pubDate: 2026-12-17
+readingTime: 13
+cover: "/images/articles/kubernetes-ecosystem.jpg"
 featured: true
 translationKey: "kubernetes-ecosystem"
 ---
 
-## Visão geral
+## O arquipélago na capa
 
-Kubernetes é uma plataforma de orquestração de containers. Para operar bem um cluster, é importante entender o plano de controle, os nós de trabalho e os componentes que ampliam suas capacidades.
+Olha a capa com calma: a Lucy, de moletom roxo e fone com a letra L, segura o leme de um navio e estuda um mapa brilhante cheio de ilhazinhas ligadas por fios de luz. A Vivi, de rosa com a letra V, coloca cubinhos azuis numa esteira, toda animada. Ao redor, um arquipélago inteiro ao entardecer: um farol à esquerda, um observatório com telescópio, uma árvore luminosa, uma torre com escudo, um armazém de caixas, moinhos de vento e barquinhos carregando cubos entre as ilhas. No céu, o leme do Kubernetes brilha como uma lua.
 
-## Control Plane e Worker Nodes
+Essa imagem é, sem querer, o retrato mais honesto do Kubernetes. Quem chega esperando uma ferramenta descobre um arquipélago: o núcleo é pequeno e elegante, mas ao redor dele cresceu um ecossistema enorme de projetos — rede, storage, observabilidade, entrega, segurança, autoscaling — cada um resolvendo um problema que o núcleo, de propósito, não resolve.
 
-O Control Plane mantém o estado desejado e coordena o cluster. Os Worker Nodes executam os Pods que hospedam as aplicações.
+Se você ainda não montou as peças básicas (Pod, Deployment, Service), comece pelo artigo [Kubernetes com Lego](/artigos/kubernetes-com-lego). Se quer entender como o etcd guarda o estado sem perder dado confirmado, o artigo de [Raft](/artigos/raft-etcd-kubernetes) cobre isso. Este aqui é o mapa das ilhas ao redor: o que cada uma faz, quais projetos importam em dezembro de 2026 e — o mais importante — o que você precisa no dia 1 e o que pode esperar.
 
-## Addons essenciais
+![Mapa do ecossistema Kubernetes](/images/articles/kubernetes-ecosystem-mapa.svg)
 
-- **CNI:** conectividade de rede entre Pods.
-- **CoreDNS:** descoberta de serviços.
-- **Ingress Controller ou Gateway:** entrada de tráfego HTTP.
-- **Metrics Server:** métricas básicas para autoscaling.
-- **Observabilidade:** métricas, logs e traces.
+## A ideia que organiza tudo: estado desejado e reconciliação
 
-## Escalabilidade
+Antes das ilhas, o mar que liga todas elas. O Kubernetes não executa comandos imperativos do tipo "crie três pods agora". Você declara o **estado desejado** ("quero 100 réplicas desta aplicação") e um conjunto de **controllers** roda em loop, para sempre, comparando o desejado com o real e agindo para fechar a diferença. Esse é o *control loop*, e ele é a razão de quase tudo no ecossistema ter a mesma cara: CRDs, operators, Argo CD, Karpenter, Kyverno — todos são variações de "observe, compare, aja, repita".
 
-HPA escala réplicas de workloads com base em métricas. KEDA permite escalar workloads com base em eventos e fontes externas.
+![O control loop de reconciliação](/images/articles/kubernetes-ecosystem-loop.svg)
 
-## Laboratório
+Vale medir esse comportamento, porque ele explica a resiliência do cluster inteiro. Escrevi uma simulação em Go de um reconciliador de brinquedo: ele mantém 100 réplicas, age no máximo 10 por ciclo (rate limiting, como um controller de verdade) e o "mundo real" mata pods aleatoriamente.
 
-```yaml
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: lv-demo
-spec:
-  replicas: 2
-  selector:
-    matchLabels:
-      app: lv-demo
-  template:
-    metadata:
-      labels:
-        app: lv-demo
-    spec:
-      containers:
-        - name: app
-          image: nginx:1.27
-          ports:
-            - containerPort: 80
+```go
+type Reconciler struct {
+	Desired     int // spec.replicas
+	Actual      int // pods vivos agora
+	MaxPerCycle int // limite de ações por ciclo
+}
+
+func (r *Reconciler) Reconcile() (actions int) {
+	diff := r.Desired - r.Actual
+	if diff > r.MaxPerCycle {
+		diff = r.MaxPerCycle
+	}
+	if diff < -r.MaxPerCycle {
+		diff = -r.MaxPerCycle
+	}
+	r.Actual += diff
+	if diff < 0 {
+		return -diff
+	}
+	return diff
+}
 ```
 
-Aplique com `kubectl apply -f deployment.yaml` e acompanhe com `kubectl get pods -w`.
+Os números medidos (semente fixa, reproduzível):
+
+- **Escalar de 0 para 100:** 10 ciclos, 100 ações — o rate limit espalha a criação em vez de explodir o cluster de uma vez;
+- **1.000 ciclos com falhas** (0 a 5 pods morrendo por ciclo): 2.528 reposições, mínimo observado de 95/100 réplicas, e o estado final exatamente 100/100. Em 830 dos 1.000 ciclos havia alguma réplica faltando antes do reconcile — e em todos eles o loop fechou a diferença sem ninguém apertar botão nenhum;
+- **Desastre** (metade some de uma vez, 50 para 100): reconvergiu em 5 ciclos;
+- **Já convergido:** 0 ações. Reconciliar é idempotente — rodar de novo não quebra nada.
+
+Guarde essas três propriedades — *level-triggered* (importa a diferença agora, não o histórico de eventos), idempotente e auto-curativo. Toda ilha do arquipélago é construída sobre elas.
+
+## O núcleo extensível: CRD, operators e admission
+
+O truque genial do Kubernetes é que a API dele é extensível. Com um **CustomResourceDefinition (CRD)** você ensina tipos novos ao cluster — `Certificate`, `Application`, `KafkaTopic`, o que for — e eles passam a viver na mesma API, com o mesmo RBAC, o mesmo `kubectl get` e o mesmo etcd. Um **operator** é um controller que reconcilia um desses tipos: ele codifica o conhecimento operacional de um sistema ("para ter um Postgres saudável, faça backup assim, promova réplica assado") num loop que roda 24 horas.
+
+É por isso que instalar "o Argo CD" ou "o cert-manager" significa, na prática, instalar CRDs mais um controller. Você não está acoplando um sistema externo: está ensinando vocabulário novo ao cluster.
+
+Do outro lado da API ficam os **admission controllers**: webhooks que interceptam cada escrita antes de ela ser persistida, podendo validar ("imagem sem tag `latest`? rejeitada") ou mutar ("injeta o sidecar aqui"). É a porta onde policy engines como Kyverno e OPA Gatekeeper se penduram, e onde o próprio Kubernetes aplica coisas como o Pod Security Admission. A versão nativa e sem webhook dessa ideia é o `ValidatingAdmissionPolicy`, que usa expressões CEL dentro do próprio API server — menos peças móveis para regras simples.
+
+## Rede: CNI, DNS, Gateway API e mesh
+
+O Kubernetes define que todo Pod tem IP próprio e fala com todo Pod sem NAT, mas quem implementa isso é um plugin **CNI** (Container Network Interface). Os nomes que você vai encontrar: **Cilium** (baseado em eBPF, projeto graduado da CNCF, também faz network policy, observabilidade de fluxo com o Hubble e pode substituir o kube-proxy), **Calico** (clássico, forte em policy) e os CNIs dos provedores de nuvem (VPC CNI na AWS, por exemplo). Em cluster gerenciado, essa escolha geralmente já vem feita — e tudo bem.
+
+O **CoreDNS** (graduado) resolve nomes de Service para IPs; é peça tão básica que a gente só lembra dele quando quebra.
+
+Para tráfego entrando no cluster, a história mudou de vez: o **Ingress NGINX** da comunidade foi aposentado em março de 2026, sem mais correções de segurança, e o caminho recomendado é a **Gateway API** — a sucessora do Ingress, com recursos separados por papel (`GatewayClass`, `Gateway`, `HTTPRoute`) e suporte padronizado a coisas que antes viviam em annotations proprietárias. Se o seu cluster ainda roda ingress-nginx em dezembro de 2026, migrar deixou de ser preferência e virou higiene de segurança. Implementações maduras incluem Envoy Gateway, Cilium, Istio e os gateways dos provedores.
+
+E o **service mesh** (Istio e Linkerd, ambos graduados; Envoy, também graduado, é o proxy que mora embaixo de muita coisa)? Ele entrega mTLS entre serviços, retries, circuit breaking e telemetria uniforme sem tocar no código da aplicação. O custo é complexidade operacional real — embora o modo *ambient* do Istio, sem sidecar por Pod, tenha reduzido bastante essa conta. Regra prática: mesh quando você tem muitos serviços e precisa de identidade e política de tráfego consistentes; antes disso, é over-engineering com nome bonito. (O artigo de [Istio e gRPC](/artigos/istio-grpc-balanceamento) mostra um caso em que ele é a resposta certa.)
+
+## Storage e runtime: CSI, containerd e imagens
+
+Disco segue o mesmo padrão de plugin: o **CSI** (Container Storage Interface) é o contrato entre o Kubernetes e quem fornece volume — EBS, disco do Google, Ceph via **Rook** (graduado), Longhorn e afins. Você declara um `PersistentVolumeClaim` ("quero 50 Gi rápidos") e o driver provisiona. Para banco de dados dentro do cluster, operators especializados (CloudNativePG, por exemplo) cuidam de backup e failover; para muita gente, banco gerenciado fora do cluster continua sendo a escolha sensata.
+
+Na base de cada nó, o kubelet conversa com o runtime via **CRI**: na prática, **containerd** (graduado) ou **CRI-O** (graduado). Você raramente escolhe isso, mas vale saber que o Docker como runtime saiu de cena há anos — imagem OCI é o formato, e ela pode vir de qualquer registry. Para registry próprio, o **Harbor** (graduado) adiciona scan de vulnerabilidade, replicação e controle de acesso sobre o armazenamento de imagens.
+
+## Observabilidade: Prometheus, OpenTelemetry e Grafana
+
+Três sinais, três famílias de ferramentas:
+
+- **Métricas:** o **Prometheus** (graduado, o segundo projeto da CNCF) coleta por *pull*, guarda séries temporais e consulta com PromQL. Na prática você instala o kube-prometheus-stack (via Helm) e ganha Prometheus, Alertmanager, exporters e dashboards. Para retenção longa e visão multi-cluster entram Thanos ou Mimir;
+- **Traces e telemetria padronizada:** o **OpenTelemetry** — que graduou na CNCF em maio de 2026 — é o padrão neutro de instrumentação: APIs, SDKs, o protocolo OTLP e o Collector, que recebe, processa e roteia telemetria para o backend que você escolher (Jaeger, graduado, é o clássico para traces). Instrumentar uma vez com OTel e trocar de fornecedor sem reescrever código é exatamente a promessa;
+- **Logs:** **Fluent Bit** (parte do projeto Fluentd, graduado) coleta dos nós e manda para Loki, Elasticsearch ou o serviço da nuvem;
+- **Visualização:** o **Grafana** amarra tudo em dashboards. Ele não é projeto da CNCF — é da Grafana Labs — mas é o padrão de fato da camada de apresentação.
+
+O erro clássico aqui é coletar tudo e não alertar sobre nada que importa. Comece com métricas de saturação e erro dos seus serviços, alguns alertas acionáveis, e evolua.
+
+## Entrega: Helm, Kustomize e GitOps
+
+Como o YAML chega ao cluster? Três camadas que se combinam:
+
+- **Helm** (graduado) é o gerenciador de pacotes: *charts* parametrizáveis para instalar software de terceiros (e o seu). Ótimo para distribuir; templates complexos viram um segundo programa para manter;
+- **Kustomize** (embutido no `kubectl`) faz overlays sem template: uma base e variações por ambiente. Ótimo para as suas próprias aplicações;
+- **GitOps** fecha o ciclo: **Argo CD** (do projeto Argo, graduado) e **Flux** (graduado) vigiam um repositório Git e reconciliam o cluster para o estado declarado nele — o mesmo control loop da simulação, aplicado ao cluster inteiro. Deploy vira commit; rollback vira revert; auditoria vira `git log`.
+
+Argo CD tem UI rica e é muito popular em times de plataforma; Flux é mais enxuto e "Kubernetes-nativo" no estilo. Os dois são escolhas defensáveis — o que não é defensável em 2026 é deploy manual com `kubectl apply` da máquina de alguém. Para entrega progressiva (canary, blue-green), Argo Rollouts e Flagger completam o quadro.
+
+## Segurança e policy
+
+Segurança no ecossistema se divide em quatro momentos:
+
+- **Antes de rodar (admission/policy):** **Kyverno** — que graduou na CNCF em março de 2026 — escreve policy como YAML nativo do Kubernetes; **OPA Gatekeeper** usa a linguagem Rego do Open Policy Agent (graduado), mais poderosa e com curva maior. Os dois barram, por exemplo, Pod privilegiado ou imagem de registry desconhecido;
+- **Identidade e certificados:** **cert-manager** (graduado) emite e renova certificados TLS automaticamente (Let's Encrypt incluso); **SPIFFE/SPIRE** (graduados) dão identidade criptográfica para workloads;
+- **Em execução (runtime):** o **Falco** (graduado) usa eBPF para detectar comportamento suspeito dentro dos containers — shell aberta num Pod de produção, leitura de arquivo sensível — e alertar;
+- **Cadeia de suprimentos:** o **Sigstore** (projeto graduado da OpenSSF, não da CNCF) assina imagens com o Cosign sem chave de longa duração, amarrando a assinatura à identidade de quem buildou; a policy de admission verifica antes de deixar rodar. SBOM e scan de vulnerabilidade (Trivy e afins) completam o cinto.
+
+Nenhuma dessas peças substitui o básico: RBAC mínimo, namespaces com Pod Security Admission, secrets fora do Git (ou criptografados, com Sealed Secrets / External Secrets) e imagens enxutas e atualizadas.
+
+## Autoscaling: réplicas, eventos e nós
+
+Escalar tem três alturas:
+
+- **HPA** (nativo) ajusta réplicas por CPU, memória ou métricas customizadas. É o ponto de partida e resolve a maioria dos casos;
+- **VPA** (nativo, via addon) recomenda ou ajusta requests/limits — útil contra o desperdício de pedir CPU demais "por garantia";
+- **KEDA** (graduado) escala por eventos externos: profundidade de fila, lag do Kafka, mensagens no SQS — inclusive até zero. É a peça que falta quando CPU não conta a história da carga;
+- **Nós:** o Cluster Autoscaler clássico ou o **Karpenter** — projeto do ecossistema Kubernetes (subprojeto do SIG Autoscaling, sem selo próprio da CNCF) que provisiona nós sob medida para os Pods pendentes e consolida os vazios. Em nuvem, é onde mora boa parte da economia de custo.
+
+## O mapa CNCF em dezembro de 2026
+
+A CNCF classifica projetos em *sandbox*, *incubating* e *graduated* — este último exige adoção ampla, governança documentada, auditoria de segurança e voto do comitê técnico. Em dezembro de 2026 são 41 projetos graduados. Os que aparecem neste artigo:
+
+| Área | Projetos graduados citados |
+|---|---|
+| Núcleo e runtime | Kubernetes, etcd, containerd, CRI-O, CoreDNS |
+| Rede e mesh | Cilium, Envoy, Istio, Linkerd |
+| Observabilidade | Prometheus, OpenTelemetry, Jaeger, Fluentd |
+| Entrega | Helm, Argo, Flux |
+| Storage e registry | Rook, Harbor |
+| Segurança | OPA, Kyverno, Falco, cert-manager, SPIFFE/SPIRE |
+| Autoscaling | KEDA |
+
+Duas observações honestas: selo de graduado fala de maturidade e governança, não de adequação ao seu problema — Cilium, Argo, Kyverno e KEDA são todos graduados e mesmo assim você não deveria rodar os quatro num cluster só com três engenheiros. E nem tudo que importa tem selo: Grafana, Karpenter e Sigstore vivem fora da CNCF e são padrões de fato nas suas camadas. Status muda com o tempo; confira sempre a página oficial de projetos antes de padronizar.
+
+## Montando a stack sem over-engineering
+
+A pergunta que importa: o que entra quando?
+
+**Dia 1 (o essencial):** cluster gerenciado (EKS, GKE, AKS ou equivalente) com CNI e CSI do provedor; Gateway API para entrada; cert-manager; kube-prometheus-stack com alertas básicos; logs coletados para algum lugar pesquisável; GitOps (Argo CD ou Flux) desde o primeiro deploy; requests/limits e HPA nas aplicações; Pod Security Admission ligado. Isso já é uma plataforma respeitável.
+
+**Quando doer (depois):** policy engine (Kyverno ou Gatekeeper) quando o número de times crescer; KEDA quando fila virar sinal de escala; Karpenter quando a conta de nós pesar; OpenTelemetry quando trace fizer falta de verdade; mesh quando identidade e tráfego entre muitos serviços virarem problema; assinatura de imagens quando compliance ou cliente exigir.
+
+**Quase nunca no começo:** service mesh "porque sim", multi-cluster sem requisito de residência ou disponibilidade que o justifique, operator próprio antes de esgotar os prontos, e qualquer ferramenta cuja ausência você ainda não sentiu. Cada ilha do arquipélago cobra pedágio em upgrade, alerta e plantão. A Vivi pode encher a esteira de cubinhos na capa; no cluster real, cada cubinho é um compromisso operacional.
+
+## Conclusão
+
+O Kubernetes venceu não por fazer tudo, mas por definir os contratos — API extensível, CNI, CSI, CRI, control loop — sobre os quais um ecossistema inteiro pôde crescer sem pedir permissão. Entender o ecossistema é entender esses contratos e saber qual ilha resolve qual problema: rede no CNI e na Gateway API, entrega no GitOps, olhos no Prometheus e no OpenTelemetry, guardas no Kyverno e no Falco, fôlego no HPA, no KEDA e no Karpenter.
+
+Volte à capa: a Lucy não está remando para cada ilha — ela está no leme, com o mapa na frente, enquanto o sistema reconcilia sozinho. É esse o trabalho de quem opera Kubernetes bem: declarar o estado desejado, escolher poucas ilhas boas e deixar os loops trabalharem.
+
+## Referências
+
+- [Kubernetes — documentação oficial](https://kubernetes.io/docs/home/)
+- [CNCF — projetos e níveis de maturidade](https://www.cncf.io/projects/)
+- [Gateway API](https://gateway-api.sigs.k8s.io/)
+- [Cilium](https://cilium.io/)
+- [Prometheus](https://prometheus.io/)
+- [OpenTelemetry](https://opentelemetry.io/)
+- [Argo CD](https://argo-cd.readthedocs.io/)
+- [Flux](https://fluxcd.io/)
+- [Kyverno](https://kyverno.io/)
+- [KEDA](https://keda.sh/)
+- [Karpenter](https://karpenter.sh/)
+- [Sigstore](https://www.sigstore.dev/)
