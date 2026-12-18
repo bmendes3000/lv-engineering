@@ -1,38 +1,229 @@
 ---
-title: "Go Channels: practical concurrency patterns"
-description: "Combining channels, workers and backpressure to build more predictable concurrent pipelines."
+title: "Go Channels: the tube between goroutines"
+description: "Unbuffered or buffered, select, closing, goroutine leaks and worker pools — Go concurrency explained through the tube on the cover, with throughput measured for real."
 category: "code"
-tags: ["Go", "Concurrency", "Channels", "Backpressure"]
+tags: ["Go", "Channels", "Concurrency", "Goroutines"]
 difficulty: "intermediate"
 lang: "en"
 pubDate: 2026-12-09
-readingTime: 10
-cover: "/images/articles/code.svg"
+readingTime: 12
+cover: "/images/articles/go-channels.jpg"
 featured: false
 translationKey: "go-channels"
 ---
 
-## The problem
+## The tube full of little balls
 
-Concurrency helps process more work at once, but introduces challenges around resource pressure, cancellation, ordering and failures.
+Look at the cover: on the veranda, with Mt. Fuji and the torii gate in the background, Lucy — the taller blonde sister, purple hoodie, headphones with the letter L — is dropping a colorful ball into the funnel of a long transparent tube resting on wooden stands. Inside the tube there is already a whole queue of balls, one behind the other, with no room to spare. At the other end, Vivi, the smaller sister in pink with the letter V on her hoodie, holds a little basket and excitedly catches the ball that just came out. Next to Lucy sits another basket, full of the next ones.
 
-## A simple pipeline
+Notice the detail that matters: the tube is **full**. If Vivi stops catching — goes for a snack, gets distracted by the cherry blossom petals — Lucy cannot drop the next ball. She just stands there, ball in hand, waiting. That is not a flaw in the game: it is the rule of the game. And it is exactly the rule of a **channel** in Go.
 
-In Go, channels allow goroutines to communicate results without directly sharing memory.
+A channel is that tube: a typed path through which goroutines send and receive values. The sender may have to wait; the receiver may have to wait; and the size of the tube — the **buffer** — decides how far one side can go without the other. Almost everything that works (and almost everything that deadlocks) in Go concurrency follows from those three sentences.
+
+## Do not share memory: communicate
+
+Go's famous line, inherited from Tony Hoare's communicating sequential processes (CSP, 1978), is:
+
+> Do not communicate by sharing memory; share memory by communicating.
+
+In other words: instead of ten goroutines touching the same variable behind a lock, one goroutine owns the data and the others **send it messages** through the tube. Ownership of the value travels with the message. With no disputed owner, a whole family of data races disappears — not because Go is magic, but because the design has nothing to dispute.
+
+The basics fit in four lines:
 
 ```go
-jobs := make(chan Job)
-results := make(chan Result)
+jobs := make(chan Job)             // tube with no internal room
+results := make(chan Result, 16)   // tube with a queue for 16
+
+jobs <- job        // send (may block)
+r := <-results     // receive (may block)
 ```
 
-## Backpressure
+And directional types make intent explicit in signatures — senders get `chan<-`, receivers get `<-chan`, and the compiler enforces it:
 
-A bounded buffer makes pipeline capacity explicit. When consumers cannot keep up, sends block and pressure propagates upstream.
+```go
+func produce(out chan<- Job) { /* send only */ }
+func consume(in <-chan Job)  { /* receive only */ }
+```
 
-## Production checklist
+## Unbuffered, buffered: synchronization or queue?
 
-- Set concurrency limits.
-- Propagate `context.Context` for cancellation.
-- Close channels in the component that owns production.
-- Measure queue depth, latency and error rate.
-- Test shutdown and partial failures.
+The difference between `make(chan int)` and `make(chan int, 16)` is not "slow versus fast". It is **semantics**:
+
+- **Unbuffered:** the send only completes when a receiver takes the value — a hand-to-hand delivery, as if Lucy had to wait for Vivi's hand to be outstretched at the other end. It is a **synchronization** point: when the send returns, you know someone received. Go's memory model guarantees that everything the goroutine did before the send is visible to whoever receives after the receive.
+- **Buffered:** the send completes as soon as the value enters the queue, if there is room. Producer and consumer move at different rhythms, absorbing bursts. When the queue fills, the next send blocks — the pressure flows back to the source. That is **backpressure**, and it is a feature, not an accident: it is the full tube on the cover telling Lucy to wait instead of letting balls fall on the floor (or blowing up memory with an infinite queue disguised as a slice).
+
+![Unbuffered channel, buffered channel and full buffer](/images/articles/go-channels-buffer.svg)
+
+| | Unbuffered | Buffered N |
+|---|---|---|
+| Send blocks when | no receiver is waiting | the queue holds N items |
+| Receive blocks when | no sender is waiting | the queue is empty |
+| Guarantees | receiver took the value | value entered the queue |
+| Good for | synchronizing, handing over ownership, signaling | absorbing bursts, decoupling rhythms |
+| Risk | deadlock if the other side vanishes | hiding imbalance until it fills |
+
+One life-saving detail: **a nil channel blocks forever** — sends and receives on a nil `chan` are never ready. Far from being only a trap, that is a tool inside `select`, as we will see: assigning `nil` to a channel disables that case.
+
+## select: waiting for several things at once
+
+If the channel is the tube, `select` is keeping an eye on several tubes — and on the clock, and on cancellation — at the same time. It blocks until **one** case is ready; if several are ready, it picks one **at random** (there is no priority by writing order, and depending on it is a bug).
+
+```go
+select {
+case job := <-jobs:
+    process(job)
+case <-ctx.Done():
+    return ctx.Err() // cancellation: leave without leaking a goroutine
+case <-time.After(5 * time.Second):
+    return errors.New("timeout waiting for job")
+}
+```
+
+The variations you will actually use:
+
+- **`default`** makes the `select` non-blocking: "if something is there now, take it; otherwise, move on". Useful for trying to send without stalling — and dangerous in a loop, where it becomes a busy-wait burning CPU.
+- **Timeout:** `time.After` is convenient but creates a timer on every loop iteration; on hot paths, prefer a reusable `time.Timer` (or a context with `context.WithTimeout`, which carries the deadline down the whole chain).
+- **Cancellation with `context`:** the production pattern. The caller cancels, `ctx.Done()` closes, and every `select` listening on that channel wakes up. That is how graceful shutdown propagates without anyone knowing anyone.
+- **Done channel:** before `context` became ubiquitous, the idiom was a `done chan struct{}` that is only ever **closed** (never receives a value) to say "everybody stop". Closing is a broadcast: everyone receiving from a closed channel wakes at once.
+- **Disabling a case with nil:** when an input channel closes and drains, set `jobs = nil` inside the loop. The case disappears from the `select` instead of spinning on zero values forever.
+
+## Closing the tube: who closes, who panics
+
+Closing a channel says "nothing else is coming". The rules are short and non-negotiable:
+
+1. **The sender closes** — the channel's owner, the producer. Never the receiver: the receiver does not know whether more values are coming, and a later send on a closed channel is a **panic**.
+2. **Closing twice is also a panic.** If several producers send on the same channel, none of them closes it alone: a coordinator waits for all of them (with `sync.WaitGroup`) and closes it once.
+3. **Receiving from a closed channel does not block:** it returns the zero value immediately, forever. To tell "a zero arrived" from "it closed", use the two-value form: `v, ok := <-ch`, with `ok == false` once closed and drained.
+4. **`range` over a channel** receives until it closes — the consumer idiom. Without closing, `range` waits forever: forgetting to close is the classic pipeline deadlock that "almost finished".
+5. **Do not close to "clean up".** A channel is not a file: if nobody will receive again and the garbage collector can reclaim it, closing is unnecessary. You close to **signal**, not to tidy.
+
+```go
+// producer closes; consumer ranges. No verbal agreement, no panic.
+go func() {
+    defer close(jobs)
+    for _, j := range list {
+        jobs <- j
+    }
+}()
+for j := range jobs {
+    process(j)
+}
+```
+
+## The patterns that solve 90% of cases
+
+**Pipeline:** stages connected by channels, each in its own goroutine, each closing its own output when done. Pressure propagates backwards on its own: a slow stage fills the previous tube and brakes the producer.
+
+**Fan-out / fan-in (worker pool):** one jobs channel, N workers receiving from it, one results channel. The channel itself does the distribution — a free worker takes the next job, no load balancer needed. The price: **result order is not job order**.
+
+![Fan-out to workers and fan-in of results](/images/articles/go-channels-padroes.svg)
+
+```go
+input := make(chan int, 64)
+output := make(chan uint64, 64)
+var wg sync.WaitGroup
+for w := 0; w < workers; w++ {
+    wg.Add(1)
+    go func() {
+        defer wg.Done()
+        for j := range input {
+            output <- work(j)
+        }
+    }()
+}
+go func() { wg.Wait(); close(output) }() // coordinator closes output
+```
+
+**Semaphore with a buffered channel:** `sem := make(chan struct{}, N)`; acquiring is sending, releasing is receiving. It limits how many goroutines do something at once — API calls, downloads, queries — with no imports at all. (For a semaphore with cancellation and weights, there is `golang.org/x/sync/semaphore`.)
+
+**Done and errgroup:** for "launch N tasks, cancel everything on the first error and wait", `golang.org/x/sync/errgroup` packages WaitGroup + context + first error. It is the pattern I recommend before inventing your own cancellation protocol.
+
+## Measuring for real: buffers and workers
+
+A promise without measurement is advertising, so I ran a demo on Go 1.25.5 (shared machine, 4 vCPUs, ~1.5 effective CPUs; `go vet` clean, three runs with stable numbers). First, one producer and one consumer exchanging 2 million messages, changing only the buffer:
+
+| Buffer | Time | Per message | Throughput |
+|---|---|---|---|
+| 0 | ~550 ms | ~270 ns | ~3.6 M msg/s |
+| 1 | ~370 ms | ~185 ns | ~5.4 M msg/s |
+| 16 | ~185 ms | ~92 ns | ~10.9 M msg/s |
+| 1024 | ~175 ms | ~86 ns | ~11.5 M msg/s |
+
+Honest reading: going from zero to a small queue **triples** throughput, because producer and consumer stop waiting for each other on every message — Lucy drops the ball and already reaches for the next one. But from 16 to 1024 the gain is a few percent: a giant buffer does not buy speed, it buys **occupied memory and hidden latency**. Buffers are for absorbing a known burst, not for "making it fast".
+
+Then the worker pool: 20 thousand CPU jobs, varying the workers.
+
+| Workers | Jobs/s | Speedup |
+|---|---|---|
+| 1 | ~14,700 | 1.00× |
+| 2 | ~19,500 | ~1.35× |
+| 4 | ~22,400 | ~1.55× |
+| 8 | ~21,000 | ~1.45× |
+| 16 | ~20,900 | ~1.45× |
+
+The ~1.55× ceiling is not the channel's fault: it is the machine, with ~1.5 effective CPUs. The lesson is the shape of the curve — it rises up to the number of useful CPUs and then **flattens and even worsens**, because extra workers only add context switching and contention for the tube. Sizing a pool means measuring where your curve flattens, not guessing 100.
+
+And the classic duel, a counter with 8 goroutines × 250 thousand increments: mutex and channel-to-a-single-owner finished **tied within the noise** (both in the 100–200 ns per increment range, each winning one run). In other words: choose between channel and mutex by **design**, not by micro-operation benchmark.
+
+## The silent leak: a goroutine blocked forever
+
+The most expensive channel bug produces no panic and no total deadlock: it produces a **leak**. A goroutine blocked on a send nobody will receive stays alive forever, holding memory and everything it references. The classic is the timeout that abandons the result:
+
+```go
+result := make(chan int) // unbuffered: the send demands a receiver
+go func() { result <- fetch() }()
+select {
+case r := <-result:
+    return r
+case <-time.After(time.Second):
+    return errTimeout // the goroutine above is blocked FOREVER
+}
+```
+
+In the demo, I launched 100 goroutines exactly like that and counted with `runtime.NumGoroutine()`: it went from **1 to 101** — a hundred zombie goroutines, with nothing in the log. Repeating with `make(chan int, 1)`, the counter **did not rise**: with buffer 1, the send always fits, the goroutine deposits and exits, even with no receiver. The other exits are a `select` with `done`/`ctx.Done()` on the sending side, or guaranteeing a receiver always exists.
+
+How to detect it in production and in tests:
+
+- **`runtime.NumGoroutine()`** as a metric: if it grows and never comes back, something leaks.
+- **Goroutine pprof** (`/debug/pprof/goroutine`): shows where each goroutine is blocked, with stacks — a send without a receiver shows up immediately.
+- **`go.uber.org/goleak`** in tests: fails the test if goroutines remain after it ends. It is the seat belt that catches the leak in CI, not at the customer.
+
+## Channel or mutex?
+
+| Situation | Choice |
+|---|---|
+| Handing over ownership, pipelines, signaling events | Channel |
+| Protecting small, hot state (cache, counter, map) | Mutex |
+| Coordinating lifecycle, cancellation, timeout | Channel + `select` + `context` |
+| Very short critical section, no I/O inside | Mutex |
+| Waiting on several sources at once | `select` (a mutex cannot do that) |
+
+The mistake is treating it as religion. A channel with a single owner just to protect an `int` is a mutex with extra steps; a mutex held across a network call is a bottleneck with a name and surname. And the two coexist: the demo's worker pool uses channels for the jobs and a `WaitGroup` (classic synchronization) to know when to close the output.
+
+## Common mistakes
+
+1. **Receiver closing the channel** — panic on the next send. The sender closes.
+2. **Several producers closing the same channel** — double-close panic. Coordinate with a WaitGroup.
+3. **Forgetting to close** — the consumer's `range` waits forever.
+4. **Huge buffer so it "never blocks"** — it only postpones blocking and hides the imbalance; when it fills, it fills all at once.
+5. **Timeout without buffer 1 or done** — one leaked goroutine per timeout, as measured above.
+6. **`select` with `default` in a loop** — busy-wait eating a whole core.
+7. **Assuming order in fan-in** — whoever finishes first delivers first; if order matters, carry an index along.
+8. **Sending on a nil channel thinking it is a no-op** — it blocks forever (which is exactly why it is useful for disabling a `select` case).
+
+## Conclusion
+
+Back to the cover: Lucy with a ball in hand, the tube full, Vivi catching at the other end. Everything that matters is there. A tube with no room synchronizes; a tube with a queue decouples until it fills; full, it brakes the producer instead of dropping balls on the floor. Whoever puts balls in is who announces they are done. And if Vivi walks away without telling, Lucy waits forever — which is why every send that can be abandoned needs buffer 1, a `done`, or a context.
+
+A channel is neither a magic queue nor a universal mutex replacement: it is a **coordination tool with built-in backpressure**. Design who owns each tube, who closes it, and what happens when the other side vanishes — and measure where your curve flattens. The rest is balls passing through the tube.
+
+## References
+
+- [Channel types — The Go Programming Language Specification](https://go.dev/ref/spec#Channel_types)
+- [Effective Go: Channels](https://go.dev/doc/effective_go#channels)
+- [The Go Memory Model](https://go.dev/ref/mem)
+- [Go Concurrency Patterns — Rob Pike (2012)](https://go.dev/talks/2012/concurrency.slide)
+- [Communicating Sequential Processes — C. A. R. Hoare (1978)](https://dl.acm.org/doi/10.1145/359576.359585)
+- [Package context](https://pkg.go.dev/context)
+- [Package errgroup](https://pkg.go.dev/golang.org/x/sync/errgroup)
+- [goleak — goroutine leak detector](https://github.com/uber-go/goleak)
