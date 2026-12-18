@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" role="img" aria-label="Fan-out para um worker pool e fan-in dos resultados">
+  <rect width="1200" height="560" fill="#F7F5FC"/>
+  <text x="30" y="40" font-family="system-ui, sans-serif" font-size="21" font-weight="700" fill="#2E2A4A">Fan-out / fan-in: um canal de jobs, vários workers, um canal de resultados</text>
+  <text x="30" y="66" font-family="system-ui, sans-serif" font-size="14" fill="#6B6588">Quem produz fecha o canal de jobs. Quem coordena os workers fecha o de resultados. Ninguém mais fecha nada.</text>
+
+  <g font-family="system-ui, sans-serif">
+    <!-- produtor -->
+    <rect x="40" y="240" width="170" height="84" rx="14" fill="#7C5CBF"/>
+    <text x="125" y="276" text-anchor="middle" font-size="17" font-weight="700" fill="#FFFFFF">produtor</text>
+    <text x="125" y="300" text-anchor="middle" font-size="13" fill="#EFEAFB">fecha jobs</text>
+
+    <!-- canal jobs -->
+    <rect x="250" y="256" width="180" height="52" rx="26" fill="#FFFFFF" stroke="#7C5CBF" stroke-width="2"/>
+    <text x="340" y="288" text-anchor="middle" font-size="15" font-weight="700" fill="#2E2A4A">jobs</text>
+    <line x1="210" y1="282" x2="248" y2="282" stroke="#2E2A4A" stroke-width="3"/>
+    <line x1="430" y1="282" x2="520" y2="150" stroke="#2E2A4A" stroke-width="2.5"/>
+    <line x1="430" y1="282" x2="520" y2="282" stroke="#2E2A4A" stroke-width="2.5"/>
+    <line x1="430" y1="282" x2="520" y2="414" stroke="#2E2A4A" stroke-width="2.5"/>
+    <text x="340" y="340" text-anchor="middle" font-size="13" fill="#6B6588">fan-out</text>
+
+    <!-- workers -->
+    <rect x="522" y="112" width="180" height="76" rx="14" fill="#FFFFFF" stroke="#3FA37C" stroke-width="2"/>
+    <text x="612" y="156" text-anchor="middle" font-size="16" font-weight="700" fill="#2E2A4A">worker 1</text>
+    <rect x="522" y="244" width="180" height="76" rx="14" fill="#FFFFFF" stroke="#3FA37C" stroke-width="2"/>
+    <text x="612" y="288" text-anchor="middle" font-size="16" font-weight="700" fill="#2E2A4A">worker 2</text>
+    <rect x="522" y="376" width="180" height="76" rx="14" fill="#FFFFFF" stroke="#3FA37C" stroke-width="2"/>
+    <text x="612" y="420" text-anchor="middle" font-size="16" font-weight="700" fill="#2E2A4A">worker N</text>
+
+    <!-- canal resultados -->
+    <line x1="702" y1="150" x2="790" y2="282" stroke="#2E2A4A" stroke-width="2.5"/>
+    <line x1="702" y1="282" x2="790" y2="282" stroke="#2E2A4A" stroke-width="2.5"/>
+    <line x1="702" y1="414" x2="790" y2="282" stroke="#2E2A4A" stroke-width="2.5"/>
+    <rect x="792" y="256" width="180" height="52" rx="26" fill="#FFFFFF" stroke="#E5639E" stroke-width="2"/>
+    <text x="882" y="288" text-anchor="middle" font-size="15" font-weight="700" fill="#2E2A4A">resultados</text>
+    <text x="882" y="340" text-anchor="middle" font-size="13" fill="#6B6588">fan-in</text>
+
+    <!-- consumidor -->
+    <line x1="972" y1="282" x2="1008" y2="282" stroke="#2E2A4A" stroke-width="3"/>
+    <rect x="1010" y="240" width="160" height="84" rx="14" fill="#E5639E"/>
+    <text x="1090" y="276" text-anchor="middle" font-size="17" font-weight="700" fill="#FFFFFF">consumidor</text>
+    <text x="1090" y="300" text-anchor="middle" font-size="13" fill="#FDE7F1">range até fechar</text>
+
+    <text x="600" y="520" text-anchor="middle" font-size="14" fill="#2E2A4A">A ordem dos resultados não é a ordem dos jobs: quem termina primeiro, entrega primeiro.</text>
+  </g>
+</svg>

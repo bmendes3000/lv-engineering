@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" role="img" aria-label="Canal sem buffer, com buffer e buffer cheio: quando o envio bloqueia">
+  <rect width="1200" height="560" fill="#F7F5FC"/>
+  <text x="30" y="40" font-family="system-ui, sans-serif" font-size="21" font-weight="700" fill="#2E2A4A">O buffer decide quando quem envia espera</text>
+  <text x="30" y="66" font-family="system-ui, sans-serif" font-size="14" fill="#6B6588">Mesmo canal, três tamanhos. O que muda é o ponto de sincronização entre produtor e consumidor.</text>
+
+  <!-- painel unbuffered -->
+  <g font-family="system-ui, sans-serif">
+    <rect x="30" y="96" width="360" height="400" rx="14" fill="#FFFFFF" stroke="#D9D2EC" stroke-width="1.5"/>
+    <text x="210" y="136" text-anchor="middle" font-size="18" font-weight="700" fill="#2E2A4A">Sem buffer</text>
+    <text x="210" y="160" text-anchor="middle" font-size="13" fill="#6B6588">make(chan int)</text>
+    <circle cx="90" cy="250" r="34" fill="#7C5CBF"/>
+    <text x="90" y="256" text-anchor="middle" font-size="14" font-weight="700" fill="#FFFFFF">produtor</text>
+    <circle cx="330" cy="250" r="34" fill="#E5639E"/>
+    <text x="330" y="256" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">consumidor</text>
+    <line x1="132" y1="250" x2="288" y2="250" stroke="#2E2A4A" stroke-width="3"/>
+    <circle cx="210" cy="250" r="17" fill="#F2B705" stroke="#2E2A4A" stroke-width="2"/>
+    <text x="210" y="330" text-anchor="middle" font-size="14" fill="#2E2A4A">Entrega de mão em mão:</text>
+    <text x="210" y="354" text-anchor="middle" font-size="14" fill="#2E2A4A">o send só termina quando</text>
+    <text x="210" y="378" text-anchor="middle" font-size="14" fill="#2E2A4A">alguém recebe. Sincroniza.</text>
+    <text x="210" y="440" text-anchor="middle" font-size="13" font-weight="700" fill="#7C5CBF">~270 ns/msg medidos</text>
+  </g>
+
+  <!-- painel buffered -->
+  <g font-family="system-ui, sans-serif">
+    <rect x="420" y="96" width="360" height="400" rx="14" fill="#FFFFFF" stroke="#D9D2EC" stroke-width="1.5"/>
+    <text x="600" y="136" text-anchor="middle" font-size="18" font-weight="700" fill="#2E2A4A">Com buffer</text>
+    <text x="600" y="160" text-anchor="middle" font-size="13" fill="#6B6588">make(chan int, 16)</text>
+    <circle cx="480" cy="250" r="34" fill="#7C5CBF"/>
+    <text x="480" y="256" text-anchor="middle" font-size="14" font-weight="700" fill="#FFFFFF">produtor</text>
+    <circle cx="720" cy="250" r="34" fill="#E5639E"/>
+    <text x="720" y="256" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">consumidor</text>
+    <rect x="530" y="228" width="140" height="44" rx="22" fill="#EFEAFB" stroke="#7C5CBF" stroke-width="2"/>
+    <circle cx="556" cy="250" r="14" fill="#F2B705"/>
+    <circle cx="590" cy="250" r="14" fill="#3FA37C"/>
+    <circle cx="624" cy="250" r="14" fill="#E5639E"/>
+    <text x="600" y="330" text-anchor="middle" font-size="14" fill="#2E2A4A">Fila dentro do tubo:</text>
+    <text x="600" y="354" text-anchor="middle" font-size="14" fill="#2E2A4A">o produtor deposita e segue,</text>
+    <text x="600" y="378" text-anchor="middle" font-size="14" fill="#2E2A4A">até a fila encher. Desacopla.</text>
+    <text x="600" y="440" text-anchor="middle" font-size="13" font-weight="700" fill="#7C5CBF">~90 ns/msg medidos</text>
+  </g>
+
+  <!-- painel cheio -->
+  <g font-family="system-ui, sans-serif">
+    <rect x="810" y="96" width="360" height="400" rx="14" fill="#FFFFFF" stroke="#F0C9C9" stroke-width="1.5"/>
+    <text x="990" y="136" text-anchor="middle" font-size="18" font-weight="700" fill="#B42318">Buffer cheio</text>
+    <text x="990" y="160" text-anchor="middle" font-size="13" fill="#6B6588">backpressure</text>
+    <circle cx="870" cy="250" r="34" fill="#7C5CBF"/>
+    <text x="870" y="256" text-anchor="middle" font-size="14" font-weight="700" fill="#FFFFFF">produtor</text>
+    <circle cx="1110" cy="250" r="34" fill="#E5639E"/>
+    <text x="1110" y="256" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">consumidor</text>
+    <rect x="920" y="228" width="140" height="44" rx="22" fill="#FDECEC" stroke="#B42318" stroke-width="2"/>
+    <circle cx="944" cy="250" r="14" fill="#F2B705"/>
+    <circle cx="974" cy="250" r="14" fill="#3FA37C"/>
+    <circle cx="1004" cy="250" r="14" fill="#E5639E"/>
+    <circle cx="1034" cy="250" r="14" fill="#7C5CBF"/>
+    <text x="990" y="330" text-anchor="middle" font-size="14" fill="#2E2A4A">Sem espaço no tubo,</text>
+    <text x="990" y="354" text-anchor="middle" font-size="14" fill="#2E2A4A">o próximo send bloqueia.</text>
+    <text x="990" y="378" text-anchor="middle" font-size="14" fill="#2E2A4A">A pressão volta à origem.</text>
+    <text x="990" y="440" text-anchor="middle" font-size="13" font-weight="700" fill="#B42318">é o freio, não o defeito</text>
+  </g>
+</svg>
