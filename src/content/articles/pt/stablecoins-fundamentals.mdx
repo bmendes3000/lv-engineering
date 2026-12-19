@@ -1,37 +1,175 @@
 ---
 title: "Stablecoins: fundamentos e arquitetura"
-description: "O que são stablecoins, como funcionam os mecanismos de estabilidade e quais componentes formam sua infraestrutura."
+description: "Como uma moeda digital fica colada em US$ 1,00: reservas, colateral, liquidação, o colapso da Terra, regulação no Brasil e no mundo — com simulação medida em Go."
 category: "stablecoins"
-tags: ["Stablecoins", "Blockchain", "Payments", "Digital Finance"]
-difficulty: "beginner"
+tags: ["Stablecoins", "Blockchain", "Pagamentos", "Finanças digitais"]
+difficulty: "intermediate"
 lang: "pt"
 pubDate: 2026-12-07
-readingTime: 9
-cover: "/images/articles/stablecoins.svg"
+updatedDate: 2026-12-17
+readingTime: 12
+cover: "/images/articles/stablecoins-fundamentals.jpg"
 featured: false
 translationKey: "stablecoins-fundamentals"
 ---
 
-## O que é uma stablecoin?
+## A balança que não pode pender
 
-Stablecoins são criptoativos projetados para manter seu valor próximo a uma referência, frequentemente uma moeda fiduciária. Os mecanismos variam conforme o emissor, as reservas, as regras de resgate e o desenho do protocolo.
+Na capa, a Lucy — loira, moletom roxo com um **L** só, fone roxo também só com **L** — está colocando com cuidado mais uma moeda dourada de **US$ 1** na pilha do prato esquerdo de uma balança de latão. Do outro lado, a Vivi, menorzinha, de rosa e com um **V** só no moletom, segura notas de dólar numa mão e uma moedinha na outra, com cara de quem está fazendo conta de cabeça: no prato direito vai um cofrinho aberto, cheio de notas e barrinhas de ouro. Na base da balança, a plaquinha diz o combinado: **US$ 1,00**. Atrás, o Fuji, o torii vermelho no lago e as cerejeiras fazem o resto da cena.
 
-## Modelos de funcionamento
+Agora repare no problema escondido na brincadeira: e se a Lucy colocar moedas demais no prato esquerdo? E se a Vivi tirar notas do cofrinho? E se todo mundo, ao mesmo tempo, quiser trocar a moeda dourada pelo dólar de verdade? A balança pende — e é exatamente isso que uma stablecoin promete que nunca vai acontecer. Este artigo é sobre os mecanismos que mantêm os dois pratos nivelados, e sobre as vezes em que eles não mantiveram.
 
-- **Lastreadas em moeda fiduciária:** dependem de reservas e processos de emissão e resgate.
-- **Lastreadas em criptoativos:** utilizam garantias on-chain e regras de liquidação.
-- **Algorítmicas ou híbridas:** utilizam mecanismos de mercado e incentivos, com riscos próprios.
+## O tamanho da brincadeira
 
-## Arquitetura de uma integração
+Stablecoin é um criptoativo desenhado para valer (quase) sempre o mesmo que uma referência — na esmagadora maioria dos casos, um dólar americano. Não é uma moeda “sem volatilidade por mágica”: é uma promessa de paridade sustentada por algum mecanismo, e o mecanismo é tudo.
 
-Uma integração corporativa pode envolver custódia, gestão de chaves, monitoramento on-chain, políticas de compliance, reconciliação e integração com trilhos de pagamento.
+Para dimensionar: em **17 de dezembro de 2026**, o DefiLlama contava cerca de **US$ 278 bilhões** em stablecoins em circulação, com o **USDT (Tether) em torno de US$ 172 bilhões** e o **USDC (Circle) em torno de US$ 69 bilhões** — ou seja, dois emissores concentram a maior parte do mercado. Quando um desenho desses falha, não é um experimento de laboratório que quebra; é infraestrutura de pagamento e de negociação de muita gente.
 
-## Perguntas que uma arquitetura precisa responder
+## Três desenhos, três promessas
 
-1. Quem pode emitir e resgatar?
-2. Como são gerenciadas as chaves?
-3. Como são detectadas transações suspeitas?
-4. Como ocorre a reconciliação entre ledger interno e blockchain?
-5. Qual é o plano de continuidade em caso de indisponibilidade?
+![Três tipos de stablecoin e o que segura o preço de cada uma](/images/articles/stablecoins-tipos.svg)
 
-> Stablecoins envolvem riscos de emissor, reservas, liquidez, tecnologia, custódia e regulação. Este artigo é educacional e não constitui recomendação financeira.
+### 1. Fiat-backed: o cofrinho fora da chain
+
+É o modelo do USDT e do USDC. Para cada token em circulação, o emissor mantém reservas fora da blockchain — caixa em bancos e, principalmente, títulos públicos americanos de curtíssimo prazo e instrumentos equivalentes. Você entrega dólar, o emissor emite (**mint**) o token; você devolve o token, ele queima (**burn**) e devolve o dólar (**redeem**). O token em si é só o recibo negociável dessa reserva.
+
+A força do modelo é a simplicidade; a fraqueza é que você precisa confiar no emissor, nos bancos onde o caixa dorme e na qualidade da reserva. Daí a importância dos relatórios: a Circle publica mensalmente um exame de atestação (em outubro de 2026, assinado pela Deloitte, mostrando cerca de US$ 70,5 bilhões de reserva contra cerca de US$ 70,5 bilhões de USDC em circulação nas datas examinadas), e a Tether publica trimestralmente um relatório com asseguração da BDO (em 30 de setembro de 2026, com ativos acima dos passivos em cerca de US$ 8 bilhões, segundo o relatório). Repare no vocabulário: **atestação não é auditoria completa** — ela verifica uma afirmação específica (“a reserva cobre os tokens”) numa data específica. É muito melhor que nada, e muito menos que uma garantia.
+
+### 2. Cripto-colateralizada: colateral maior que a dívida
+
+Aqui ninguém guarda dólar em banco. Você trava um criptoativo volátil num contrato inteligente — um *vault* — e emite stablecoin contra ele, sempre **menos** do que o colateral vale. No desenho clássico do Maker (hoje Sky, emissor de DAI e USDS), um vault de ETH historicamente exigia razão mínima de **150%**: US$ 1.500 em ETH para emitir no máximo 1.000 unidades. Essa folga é o amortecedor: se o ETH cai, a razão cai junto, e antes de a dívida ficar descoberta o protocolo liquida a posição automaticamente, vendendo parte do colateral para quitar a dívida, com uma penalidade que remunera quem executa a liquidação.
+
+A força é a verificabilidade — colateral e dívida estão on-chain, qualquer um confere. A fraqueza é a eficiência de capital (travar 150 para usar 100) e a dependência de oráculos de preço e de liquidações funcionando num mercado em pânico.
+
+### 3. Algorítmica pura: a promessa sem cofrinho
+
+O terceiro desenho tentava manter o peg só com incentivos: sem reserva dura, a paridade vinha da arbitragem com um token irmão volátil. O caso que encerrou o debate foi o **UST, da Terra, em maio de 2022**: uma stablecoin algorítmica de cerca de **US$ 18,7 bilhões** em circulação que, em poucos dias, foi de US$ 1 para centavos, arrastando o token LUNA junto e apagando dezenas de bilhões de dólares em valor de mercado. O mecanismo era reflexivo: resgatar UST emitia LUNA novo; com todo mundo resgatando, o LUNA era emitido em quantidades astronômicas, o preço dele desabava, e resgatar UST passava a valer cada vez menos — a famosa espiral da morte. A lição que ficou: **arbitragem sem ativo exógeno atrás não é lastro; é confiança, e confiança tem corrida bancária**.
+
+Modelos híbridos misturam os desenhos (colateral cripto + reserva fiat, por exemplo) — e herdam os riscos dos dois lados. A pergunta de engenharia continua sendo a mesma: *se todo mundo resgatar junto, o que paga a conta?*
+
+## O peg é um elástico, não um prego
+
+Nenhuma stablecoin tem o preço “fixado” na exchange. O que existe é um elástico econômico:
+
+![Arbitragem de peg: mint e redeem a um dólar](/images/articles/stablecoins-peg.svg)
+
+Se o token negocia a **US$ 0,98**, quem tem acesso ao resgate compra barato no mercado e resgata a US$ 1,00 com o emissor ou protocolo, embolsando a diferença; a oferta encolhe e o preço sobe de volta. Se negocia a **US$ 1,02**, o caminho inverte: emitir a US$ 1,00 e vender caro, aumentando a oferta até o preço cair. O peg, portanto, é tão forte quanto o resgate: se resgatar ficar lento, caro, restrito ou duvidoso, o elástico arrebenta e aparece o **depeg**.
+
+Foi o que quase aconteceu com o próprio USDC em **março de 2023**: com o fechamento do Silicon Valley Bank em 10 de março, a Circle divulgou que cerca de **US$ 3,3 bilhões** da reserva (uns 8% do total) estavam naquele banco; o USDC caiu para a casa de **US$ 0,87** no fim de semana e só voltou ao par depois que as autoridades americanas garantiram os depósitos e a Circle confirmou o acesso ao dinheiro, em 13 de março. Note a moral: nem a reserva “segura” é um número abstrato — ela mora em bancos concretos, com risco concreto, e o mercado precifica isso em horas.
+
+## Medindo em Go: colateral, health factor e liquidação
+
+Vamos simular a posição cripto-colateralizada. O resumo da saúde dela é o **health factor**: razão de colateralização dividida pela razão de liquidação. Acima de 1, segura; abaixo de 1, liquidável.
+
+```go
+package main
+
+import "fmt"
+
+// Vault é uma posição sobrecolateralizada estilo Maker/Sky:
+// trava colateral volátil e emite stablecoin contra ele.
+type Vault struct {
+	CollateralETH      float64 // colateral travado (ETH)
+	Debt               float64 // stablecoins emitidas (dívida, em US$)
+	LiquidationRatio   float64 // razão mínima, ex.: 1.50 = 150%
+	LiquidationPenalty float64 // bônus do liquidante, ex.: 0.13 = 13%
+}
+
+// Ratio devolve a razão de colateralização: valor do colateral / dívida.
+func (v Vault) Ratio(ethPrice float64) float64 {
+	return v.CollateralETH * ethPrice / v.Debt
+}
+
+// HealthFactor resume a distância até a liquidação num número só:
+// acima de 1 a posição está segura; abaixo de 1, pode ser liquidada.
+func (v Vault) HealthFactor(ethPrice float64) float64 {
+	return v.Ratio(ethPrice) / v.LiquidationRatio
+}
+
+// Liquidate executa uma liquidação parcial: o liquidante paga
+// repayFraction da dívida e recebe colateral no valor pago + penalidade.
+func (v *Vault) Liquidate(ethPrice, repayFraction float64) (seizedETH float64) {
+	repaid := v.Debt * repayFraction
+	seizedETH = repaid * (1 + v.LiquidationPenalty) / ethPrice
+	v.CollateralETH -= seizedETH
+	v.Debt -= repaid
+	return seizedETH
+}
+
+// ArbitrageProfit calcula o lucro bruto de arbitrar o peg com
+// mint/redeem a US$ 1,00.
+func ArbitrageProfit(marketPrice, amount float64) float64 {
+	if marketPrice < 1 {
+		return amount * (1 - marketPrice) // compra barato, resgata a 1
+	}
+	return amount * (marketPrice - 1) // emite a 1, vende caro
+}
+```
+
+Rodando a simulação (Go 1.25.5, posição de **10 ETH** emitindo **10.000** stablecoins, razão de liquidação de 150% e penalidade ilustrativa de 13%), o resultado medido foi:
+
+| Preço do ETH | Colateral | Razão | Health factor | Estado |
+|---|---|---|---|---|
+| US$ 3.000 | US$ 30.000 | 300,0% | 2,000 | segura |
+| US$ 2.500 | US$ 25.000 | 250,0% | 1,667 | segura |
+| US$ 2.000 | US$ 20.000 | 200,0% | 1,333 | segura |
+| US$ 1.600 | US$ 16.000 | 160,0% | 1,067 | segura |
+| US$ 1.500 | US$ 15.000 | 150,0% | 1,000 | no limite |
+| US$ 1.400 | US$ 14.000 | 140,0% | 0,933 | **liquidável** |
+
+A US$ 1.400, uma liquidação parcial de 50% fecha a conta assim: o liquidante paga **US$ 5.000** da dívida e recebe **4,0357 ETH** (US$ 5.650, já com a penalidade de 13%); sobram **5,9643 ETH** (US$ 8.350) contra **US$ 5.000** de dívida — razão de **167,0%** e health factor de volta a **1,113**. É um desenho elegante e brutal: a posição se autocorrige sem pedir permissão a ninguém, e quem dormiu no ponto paga a penalidade.
+
+A mesma execução mediu a arbitragem de peg: a US$ 0,98 ou a US$ 1,02, arbitrar 10.000 unidades rende **US$ 200 brutos**; a US$ 0,995 ou US$ 1,005, rende **US$ 50**. É esse lucro — líquido de taxas, spread e custo de capital — que paga os arbitradores para manter o elástico esticado. Desvio pequeno demais não atrai ninguém; por isso o preço real vive oscilando alguns décimos de centavo em torno do par, e não pregado nele.
+
+## Arquitetura: o que tem dentro do token
+
+Por fora, uma stablecoin fiat-backed parece um ERC-20 comum: `transfer`, `approve`, `balanceOf`, 6 casas decimais no caso de USDT e USDC. Por dentro, há poderes que um token “neutro” não tem, e quem integra precisa conhecê-los:
+
+- **Mint/burn restritos:** só papéis autorizados do emissor criam e destroem tokens, contra entrada e saída de reserva. O `totalSupply` on-chain deve conversar com o relatório de reservas — reconciliar os dois é trabalho de quem opera em escala.
+- **Blacklist (congelamento):** tanto o USDC quanto o USDT têm função de bloquear endereços no contrato — no USDC, um papel `blacklister` impede o endereço de enviar e receber; no USDT (Ethereum), `addBlackList` impede de enviar e o emissor pode até destruir o saldo congelado com `destroyBlackFunds`. É o braço de compliance e de ordens judiciais — e significa que “autocustódia” não é sinônimo de “ninguém pode tocar”.
+- **Pause e upgrade:** contratos com papel de pausa e, no caso do USDC, proxy atualizável permitem ao emissor interromper transferências ou trocar a implementação. Segurança operacional para ele; risco de contraparte para você.
+- **Multi-chain de verdade:** o mesmo símbolo existe em dezenas de redes, cada uma com seu contrato e sua blacklist. “USDT” sem dizer a rede é uma especificação incompleta — e ponte (bridge) entre redes adiciona uma camada inteira de risco.
+
+Numa integração corporativa, some a isso custódia e gestão de chaves, monitoramento on-chain, triagem de compliance dos endereços de destino, reconciliação entre ledger interno e blockchain e um plano para o dia em que o emissor pausar, congelar ou simplesmente atrasar um resgate.
+
+## Regulação: Brasil, Estados Unidos e Europa
+
+O desenho saiu da zona cinzenta nos três mercados que importam para quem lê este blog:
+
+- **Brasil:** a Lei nº 14.478/2022 criou o marco dos ativos virtuais e o Banco Central ficou com a regulação das prestadoras. As **Resoluções BCB 519, 520 e 521, de 10 de novembro de 2025**, em vigor desde **2 de fevereiro de 2026** (com dispositivos de câmbio da 521 a partir de 4 de maio de 2026), criaram o regime de autorização das prestadoras de serviços de ativos virtuais (capital mínimo entre R$ 10,8 milhões e R$ 37,2 milhões conforme a atividade, segregação patrimonial) e trouxeram a compra, venda e troca de stablecoins para dentro do **mercado de câmbio**, com reporte ao BC. E há um limite importante: pela **Resolução BCB 561/2026**, prestadores de eFX não podem usar ativos virtuais para liquidar pagamentos internacionais com a contraparte no exterior — comprar, manter e transferir stablecoin continua possível via prestadora autorizada, mas o atalho institucional de liquidação foi fechado.
+- **Estados Unidos:** o **GENIUS Act**, sancionado em **18 de julho de 2025**, criou o regime federal das *payment stablecoins*: só emissores permitidos, reserva de pelo menos **1:1** em caixa, depósitos e títulos do Tesouro de até 93 dias, divulgação mensal da composição da reserva com exame de firma contábil registrada, proibição de pagar juros ao detentor só por segurar o token, e vigência a partir de **18 de janeiro de 2027**.
+- **Europa:** o **MiCA** (Regulamento (UE) 2023/1114) aplica as regras de stablecoins desde **30 de junho de 2024**, separando *e-money tokens* (EMT, referência a uma moeda oficial; emissor precisa ser instituição de crédito ou de moeda eletrônica, com resgate ao par) de *asset-referenced tokens* (ART, referência a cesta ou outros ativos, com reserva segregada e auditada periodicamente). Também proíbe juros sobre esses tokens.
+
+O padrão comum é claro: reserva líquida e segregada, resgate ao par, transparência periódica e emissor identificável e supervisionado. O que muda é o perímetro — e é o perímetro que decide se o seu caso de uso é permitido.
+
+## Usos reais (e onde o Pix ganha)
+
+No Brasil, para pagar e receber **em reais, dentro do país**, o Pix continua imbatível: instantâneo, gratuito para pessoa física e sem etapa de conversão. A stablecoin ganha onde o dinheiro **cruza fronteira**: pagar fornecedor ou prestador no exterior fora do horário bancário, receber de cliente estrangeiro que já opera em dólar digital, movimentar caixa em dólar entre parceiros, ou simplesmente ter exposição a dólar sem conta no exterior — o famoso “dólar digital”. Cada um desses usos, porém, agora passa pelo enquadramento cambial e tributário brasileiro: não é porque a transferência levou minutos que ela deixou de ser uma operação de câmbio aos olhos do regulador.
+
+## Armadilhas para quem integra
+
+1. **Tratar stablecoin como dólar em espécie:** é um crédito contra um emissor (ou contra um protocolo), com risco de depeg, freeze e pausa. Precifique isso.
+2. **Ignorar a rede:** símbolo igual em redes diferentes é ativo operacionalmente diferente; confirme contrato, decimais e liquidez na rede certa.
+3. **Não monitorar o peg:** um desvio de 1–2% pode ser ruído ou o começo de uma corrida; quem opera precisa de alerta e de regra de parada antes do episódio, não durante.
+4. **Confundir atestação com garantia:** leia a data, o escopo e quem assinou. Reserva de ontem não paga resgate de hoje.
+5. **Esquecer o caminho de volta:** o teste real é o redeem — quanto tempo leva, qual o mínimo, quem pode resgatar direto com o emissor e o que acontece em fim de semana bancário.
+6. **Achar que autocustódia elimina o emissor:** a blacklist mora no contrato do token, não na sua carteira.
+
+## Conclusão
+
+Volte à balança da capa. A Lucy pode empilhar moedas de US$ 1 no prato esquerdo o dia inteiro — desde que a Vivi mantenha o cofrinho do prato direito cheio, verificável e resgatável. Stablecoin bem desenhada é isso: **um recibo negociável de um dólar que alguém guarda, ou de um colateral maior que a dívida que um contrato vigia**. Quando o cofrinho é só uma promessa reflexiva, como na Terra, a balança não pende devagar: ela capota.
+
+> Este artigo é educacional e não constitui recomendação financeira. Stablecoins envolvem riscos de emissor, reservas, liquidez, tecnologia, custódia e regulação.
+
+## Referências
+
+- [Stablecoins — DefiLlama (dados de 17 de dezembro de 2026)](https://defillama.com/stablecoins)
+- [How algorithmic stablecoins fail: o colapso Terra/UST — Banco Nacional Suíço (2023)](https://www.snb.ch/dam/jcr:5140cb30-3c8c-433d-8619-0354b8f1036e/sem_2023_05_26_rostova.n.pdf)
+- [USDC Depeg, March 2023: SVB, $0.87 and the Recovery](https://algosys.ai/academy/basics/usdc-depeg-march-2023)
+- [How to read a stablecoin reserve report, line by line](https://kriptotech.news/articles/how-to-read-a-stablecoin-reserve-report)
+- [DAI Stablecoin — Spark Glossary (vaults, razão de 150% e liquidações)](https://www.spark.money/glossary/dai-stablecoin)
+- [Can USDC or USDT be frozen? Blacklist explained](https://stablecoinsguide.com/blog/can-usdc-or-usdt-be-frozen-blacklist-explained/)
+- [Enfim, as regras do Banco Central sobre ativos virtuais — Resoluções 519, 520 e 521/2025](https://conjur.com.br/2025-nov-12/enfim-as-regras-do-banco-central-sobre-ativos-virtuais/)
+- [Banco Central proíbe uso de stablecoins em remessas eFX — Resolução BCB 561/2026](https://cointelegraph.com.br/news/brazil-bans-stablecoin-payments)
+- [Stablecoin Legislation: An Overview of the GENIUS Act of 2025 — Congressional Research Service](https://www.everycrsreport.com/files/2026-08-20_IN12553_0b329134f6be0cc12f78017358552f4053d52c5e.html)
+- [European Union MiCA Regulatory Framework](https://stableregistry.com/research/eu-mica-regulatory-framework/)
