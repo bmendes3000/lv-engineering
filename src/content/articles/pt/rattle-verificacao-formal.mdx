@@ -1,0 +1,96 @@
+---
+title: "Rattle: quando a IA escreve o código e a matemática confere"
+description: "A Anthropic abriu o Rattle, linguagem parecida com Rust em que cada função carrega contrato e prova. O que isso muda no SDLC, nos guardrails e no futuro do código gerado por IA."
+category: "ai"
+tags: ["Rattle", "Anthropic", "Verificação Formal", "SDLC", "Guardrails", "IA"]
+difficulty: "advanced"
+lang: "pt"
+pubDate: 2026-12-20
+readingTime: 14
+cover: "/images/articles/rattle.jpg"
+featured: true
+translationKey: "rattle-verificacao-formal"
+---
+
+Lucy desenrola o pergaminho do contrato, Vivi desce o martelo no selo de prova sobre a engrenagem-cascavel, e o robozinho entre as duas anota tudo sem piscar. É a cena perfeita para o assunto de hoje: de um lado, quem escreve a promessa; do outro, quem forja a garantia; no meio, a máquina que não confia em ninguém. Bem-vindo à forja do **Rattle**, a linguagem que a Anthropic abriu no GitHub em 17 de dezembro de 2026 — e que pode mudar o que significa "revisar código" quando quem escreve é uma IA.
+
+## O problema que ninguém resolveu ainda
+
+Vamos ser honestos sobre o estado da arte. Hoje, uma IA escreve código em volume, e a nossa defesa é uma pilha de guardrails probabilísticos: testes que cobrem os casos que lembramos de testar, lint que pega padrão conhecido, revisão humana que lê por cima quando o PR tem 2.000 linhas, e um modelo revisando o outro modelo torcendo para discordarem. Funciona razoavelmente. Mas repare na natureza de todas essas defesas: elas **amostram** o comportamento. Teste é exemplo. Revisão é leitura. Nenhuma delas prova que o programa faz o que promete para **toda** entrada possível.
+
+A tese do Rattle, escrita no README do repositório, é direta: verificação formal de programas é tecnologia crítica para desenvolver software correto e seguro quando LLMs escrevem a maior parte do código. A lógica é elegante: se o modelo é quem escreve, não adianta pedir para outro modelo conferir com a mesma falibilidade. O que muda o jogo é um **verificador pequeno e burro de propósito** — um checador de provas que não entende intenção, não tem opinião e só aceita ou rejeita. O modelo pode alucinar à vontade na implementação e na prova; se a prova não fecha, o build não passa.
+
+## O que é o Rattle, sem marketing
+
+Rattle é uma linguagem de sistemas com sintaxe parecida com Rust — ownership, borrows, structs, enums, traits — mas **dependentemente tipada**: os tipos podem carregar proposições lógicas, e cada função declara contrato com `requires` (o que precisa ser verdade antes da chamada) e `ensures` (o que ela garante ao retornar). Esses contratos são escritos e provados no **AnTT**, um assistente de provas novo, da família do Lean e do Agda, que vive no mesmo repositório. O terceiro componente é um modelo formal do processador x86 e de processos Linux, para a prova não parar no código-fonte: ela desce pela representação intermediária (MIR, como no Rust) até os bytes do executável x86-64.
+
+O exemplo do README mostra a ideia melhor que qualquer slide: um acessor de vetor **sem** checagem de limites em tempo de execução, porque cada chamador é obrigado a provar que o índice está dentro do intervalo. Em Go, a gente escreveria a defesa em runtime:
+
+```go
+func At[T any](v []T, i int) T {
+	if i < 0 || i >= len(v) {
+		panic("índice fora do intervalo")
+	}
+	return v[i]
+}
+```
+
+Repare: o `panic` existe porque o compilador de Go não sabe — e não tem como saber — se quem chamou fez a lição de casa. A checagem custa ciclos em toda chamada e, pior, o erro só aparece quando acontece. No Rattle, a obrigação migra para o tempo de compilação e para quem chama: sem prova de que o índice é válido, o programa simplesmente não compila. Overflow de soma, divisão por zero, acesso fora dos limites: nada disso vira check em runtime, tudo vira obrigação de prova. E código `unsafe` não escapa — ele é verificado junto, o que é justamente onde Rust tradicional pede confiança no programador.
+
+## A pilha de confiança, camada por camada
+
+Profundidade aqui importa, porque "provado até o byte" é uma frase que merece auditoria. A própria Anthropic documenta onde a prova para:
+
+| Camada | Estado no Rattle | O que isso significa |
+|---|---|---|
+| Contrato da função (`requires`/`ensures`) | Provado no AnTT | A promessa é formal, não comentário |
+| Semântica da MIR | Formalmente definida | Obrigações de prova nascem aqui |
+| Backend MIR → x86 | Verificado, competitivo com LLVM O3 segundo o README | O compilador prova que preserva a semântica |
+| Frontend fonte → MIR | **Confiado, não provado** | A linguagem de superfície ainda não tem semântica formal |
+| Modelo de x86/Linux | Testado contra o real, **não provado** | A prova termina num modelo do hardware |
+| Bootstrap da toolchain | Depende de AnTT não verificado e do toolchain Rust | A base da pirâmide ainda é confiança |
+
+Ou seja: é verificação de ponta a ponta com asteriscos honestos. O repositório avisa na primeira tela: preview de pesquisa, sem manutenção, sem contribuições, sem auditoria de segurança, com buracos conhecidos no Rattle e no AnTT, só x86-64 Linux, e compilar a toolchain completa é projeto de horas e dezenas de gigabytes. Quem vender isso como produto está mentindo; quem ignorar a direção está distraído.
+
+Os demos, porém, não são brinquedo: um compilador pequeno verificado até os bytes, uma implementação de zlib verificada que a Anthropic reporta como cerca de 1,5× mais rápida que a libdeflate (número preliminar, deles, sem verificação independente — trate como alegação, não benchmark), e quase toda a Mathlib do Lean traduzida para o AnTT: mais de 230 mil teoremas checados pelo mesmo verificador que checa o seu programa. O recado é escala: o checador aguenta matemática de pesquisa, então aguenta o seu CRUD com contrato sério.
+
+## Como isso altera o SDLC
+
+Aqui está a parte que interessa para quem lidera time. Se a prova vira artefato de primeira classe, cada fase do ciclo muda de natureza:
+
+**Especificação vira contrato executável.** Hoje a spec é documento que apodrece; o contrato `requires`/`ensures` é spec que o compilador cobra. A conversa de design deixa de ser "o que essa função deveria fazer?" em prosa e passa a ser "qual é a pré-condição exata e qual pós-condição a gente se compromete a provar?". É o SDD (spec-driven development) levado ao limite lógico: a spec não orienta o código, ela o **julga**.
+
+**Implementação vira busca.** O agente não escreve só código; escreve código + prova, iterando contra o verificador como hoje itera contra a suíte de testes — só que o feedback é binário e completo, não amostral. Isso muda até a economia de tokens: gastar computação gerando prova é gastar onde o retorno é certeza, não onde o retorno é mais um teste parecido com os outros.
+
+**Revisão muda de objeto.** O revisor humano para de caçar bug linha a linha — o verificador já fez isso melhor — e passa a revisar **o contrato**: a promessa é a certa? A pré-condição é honesta ou o agente enfraqueceu o `requires` para a prova passar fácil? Esse é o novo vetor de trapaça, e é sutil: prova perfeita de contrato fraco é lixo com selo. Guardrail novo, portanto: diff de contrato merece o mesmo escrutínio que hoje damos a diff de migration.
+
+**Teste não morre, muda de emprego.** Teste continua essencial para o que a prova não alcança: requisito errado, integração com o mundo, comportamento emergente, performance sob carga real. A prova garante que o programa cumpre o contrato; ela não garante que o contrato era o que o cliente queria. Quem confundir as duas coisas vai entregar o sistema errado com certeza matemática.
+
+**CI ganha um portão novo.** Além de build, lint e teste, entra o portão de prova — e ele é o único portão da história que não pode ser contornado com "na minha máquina passou". Em compensação, prova pode ser cara de checar e mais cara de gerar; o pipeline vai precisar de orçamento de verificação, cache de provas e estratégia para o que fica `--unproved` temporariamente, com dívida registrada como hoje registramos dívida técnica.
+
+## Guardrails: do probabilístico ao demonstrável
+
+Vale mapear a troca com frieza:
+
+| Guardrail de hoje | Natureza | Equivalente no mundo Rattle |
+|---|---|---|
+| Teste unitário | Amostra de entradas | Prova para toda entrada do contrato |
+| Lint e análise estática | Padrões conhecidos | Obrigações geradas pela semântica |
+| Revisão por outro modelo | Opinião falível | Checador de provas determinístico |
+| Code review humano | Leitura sob pressão | Revisão do contrato e das premissas |
+| `panic`/check em runtime | Erro descoberto em produção | Erro impossível de compilar |
+
+Nenhum guardrail atual some amanhã. Mas a hierarquia inverte: hoje a prova é o luxo exótico e o teste é a base; no cenário que o Rattle desenha, a base é o contrato provado e o teste vira a rede para o que está fora do modelo formal. Para quem já trabalha com skills, specs e agentes — como a gente vem fazendo aqui no blog — a leitura é: **a skill ensina o processo, o contrato fixa a promessa, a prova cobra**. São camadas complementares, não concorrentes.
+
+## O que prever para o futuro
+
+Três previsões com o pé no chão. Primeira: **ninguém vai reescrever o backend em Rattle em 2027.** É preview sem manutenção, nicho de sistemas, e a barreira de escrever prova é real para humanos — a aposta da Anthropic é justamente que modelos escreverão as provas, e isso ainda precisa se provar em escala fora do laboratório. Segunda: **a ideia vaza para as linguagens que já usamos.** Contratos verificáveis, tipos que carregam invariantes e verificadores no CI vão aparecer como biblioteca, plugin de compilador e recurso de linguagem em Rust, Go e Java muito antes de uma linguagem nova dominar. Terceira: **o gargalo migra da escrita para a especificação.** Quando gerar código e prova ficar barato, o profissional valioso é quem sabe formular a promessa certa — pré-condição, pós-condição, invariante — e perceber quando o contrato está fraco. É, no fundo, a mesma habilidade de quem hoje escreve uma boa spec para um agente; só que com consequência matemática.
+
+E o throughput, a performance, o custo computacional — as perguntas certas para quem vem de Go? A promessa do desenho é boa: sem checks em runtime, backend que mira o nível do LLVM O3 e segurança de memória sem coletor de lixo, ou seja, performance de linguagem de sistemas com consumo previsível. Mas promessa não é medição: os números públicos são preliminares e da própria Anthropic. O custo se desloca para o tempo de compilação e de geração de provas — computação gasta uma vez, no build, para economizar para sempre em runtime e em incidente. Se essa troca fecha, é a troca mais barata da história do software. Se não fecha, fica como o que é hoje: o experimento mais interessante do ano sobre como conviver com código que a gente não escreveu.
+
+Lucy fecha o pergaminho, Vivi apoia o martelo e o robozinho finalmente pisca. A forja ainda é laboratório, mas a direção está dada: no futuro, não vamos perguntar se a IA escreveu código bonito. Vamos perguntar cadê a prova.
+
+## Fontes
+
+- [Repositório anthropics/rattle](https://github.com/anthropics/rattle) — README, modelo de ameaça e demos (dez/2026)
+- Cobertura de dezembro de 2026 sobre o lançamento e os limites do preview
