@@ -1,0 +1,96 @@
+---
+title: "Rattle: when AI writes the code and mathematics checks it"
+description: "Anthropic open-sourced Rattle, a Rust-like language where every function carries a contract and a proof. What it changes in the SDLC, in guardrails, and in the future of AI-generated code."
+category: "ai"
+tags: ["Rattle", "Anthropic", "Formal Verification", "SDLC", "Guardrails", "AI"]
+difficulty: "advanced"
+lang: "en"
+pubDate: 2026-12-20
+readingTime: 14
+cover: "/images/articles/rattle.jpg"
+featured: true
+translationKey: "rattle-verificacao-formal"
+---
+
+Lucy unrolls the contract scroll, Vivi brings the hammer down on the proof seal over the rattlesnake gear, and the little robot between them takes notes without blinking. It is the perfect scene for today's topic: on one side, who writes the promise; on the other, who forges the guarantee; in the middle, the machine that trusts no one. Welcome to the forge of **Rattle**, the language Anthropic open-sourced on GitHub on December 17, 2026 — and one that may change what "code review" means when the author is an AI.
+
+## The problem nobody has solved yet
+
+Let us be honest about the state of the art. AI writes code at volume today, and our defense is a stack of probabilistic guardrails: tests covering the cases we remembered to test, linters catching known patterns, human review skimming a 2,000-line PR, and one model reviewing another model while we hope they disagree. It works reasonably well. But notice the nature of every one of those defenses: they **sample** behavior. A test is an example. A review is a reading. None of them proves the program keeps its promise for **every** possible input.
+
+Rattle's thesis, stated in the repository README, is direct: formal verification of programs is critical technology for correct and secure software development when LLMs write most code. The logic is elegant: if the model is the author, asking another equally fallible model to check it changes little. What changes the game is a **small, deliberately dumb verifier** — a proof checker with no understanding of intent and no opinions, which only accepts or rejects. The model may hallucinate freely in the implementation and in the proof; if the proof does not close, the build does not pass.
+
+## What Rattle is, without the marketing
+
+Rattle is a systems language with Rust-like syntax — ownership, borrows, structs, enums, traits — but **dependently typed**: types can carry logical propositions, and every function declares a contract with `requires` (what must hold before the call) and `ensures` (what it guarantees on return). Those contracts are written and proved in **AnTT**, a new proof assistant in the Lean/Agda family living in the same repository. The third component is a formal model of the x86 processor and Linux processes, so the proof does not stop at source code: it descends through the intermediate representation (MIR, as in Rust) down to the bytes of the x86-64 executable.
+
+The README example makes the point better than any slide: a vector accessor **without** a runtime bounds check, because every caller must prove the index is in range. In Go, we would write the defense at runtime:
+
+```go
+func At[T any](v []T, i int) T {
+	if i < 0 || i >= len(v) {
+		panic("index out of range")
+	}
+	return v[i]
+}
+```
+
+Notice: the `panic` exists because the Go compiler cannot know whether the caller did its homework. The check costs cycles on every call and, worse, the error only surfaces when it happens. In Rattle, the obligation moves to compile time and to the caller: without a proof that the index is valid, the program simply does not compile. Sum overflow, division by zero, out-of-bounds access: none of it becomes a runtime check, all of it becomes a proof obligation. And `unsafe` code does not escape — it is verified too, which is exactly where traditional Rust asks you to trust the programmer.
+
+## The trust stack, layer by layer
+
+Depth matters here, because "proved down to the byte" deserves an audit. Anthropic itself documents where the proof stops:
+
+| Layer | State in Rattle | What it means |
+|---|---|---|
+| Function contract (`requires`/`ensures`) | Proved in AnTT | The promise is formal, not a comment |
+| MIR semantics | Formally defined | Proof obligations are born here |
+| MIR → x86 backend | Verified, competitive with LLVM O3 per the README | The compiler proves it preserves semantics |
+| Source → MIR frontend | **Trusted, not proved** | The surface language has no formal semantics yet |
+| x86/Linux model | Tested against reality, **not proved** | The proof ends at a hardware model |
+| Toolchain bootstrap | Depends on unverified AnTT and the Rust toolchain | The pyramid's base is still trust |
+
+In other words: end-to-end verification with honest asterisks. The repository warns on its first screen: research preview, unmaintained, no contributions, no security audit, known holes in both Rattle and AnTT, x86-64 Linux only, and building the full toolchain is hours of work and tens of gigabytes. Anyone selling this as a product is lying; anyone ignoring the direction is distracted.
+
+The demos, however, are not toys: a small compiler verified down to the bytes, a verified zlib implementation Anthropic reports as roughly 1.5× faster than libdeflate (their preliminary number, no independent verification — treat it as a claim, not a benchmark), and nearly all of Lean's Mathlib translated into AnTT: over 230,000 theorems checked by the same verifier that checks your program. The message is scale: the checker handles research mathematics, so it handles your CRUD with a serious contract.
+
+## How this changes the SDLC
+
+This is the part that matters if you lead a team. If proof becomes a first-class artifact, every phase of the cycle changes nature:
+
+**Specification becomes an executable contract.** Today the spec is a document that rots; a `requires`/`ensures` contract is a spec the compiler enforces. The design conversation stops being "what should this function do?" in prose and becomes "what is the exact precondition, and which postcondition do we commit to proving?". It is spec-driven development taken to its logical limit: the spec does not guide the code, it **judges** it.
+
+**Implementation becomes search.** The agent writes not just code but code plus proof, iterating against the verifier the way it iterates against a test suite today — except the feedback is binary and complete, not sampled. This even changes token economics: spending compute generating proofs spends it where the return is certainty, not where the return is one more similar test.
+
+**Review changes its object.** The human reviewer stops hunting bugs line by line — the verifier did that better — and starts reviewing **the contract**: is the promise the right one? Is the precondition honest, or did the agent weaken `requires` so the proof passes easily? That is the new cheating vector, and it is subtle: a perfect proof of a weak contract is garbage with a seal. New guardrail, therefore: contract diffs deserve the same scrutiny we give migration diffs today.
+
+**Tests do not die; they change jobs.** Tests remain essential for what proof cannot reach: wrong requirements, integration with the world, emergent behavior, performance under real load. Proof guarantees the program fulfills the contract; it does not guarantee the contract was what the customer wanted. Confuse the two and you will ship the wrong system with mathematical certainty.
+
+**CI gains a new gate.** Beyond build, lint, and test comes the proof gate — the only gate in history that cannot be bypassed with "it passed on my machine". In exchange, proofs can be expensive to check and more expensive to generate; pipelines will need verification budgets, proof caches, and a strategy for what stays `--unproved` temporarily, with debt recorded the way we record technical debt today.
+
+## Guardrails: from probabilistic to demonstrable
+
+Map the trade coldly:
+
+| Today's guardrail | Nature | Equivalent in the Rattle world |
+|---|---|---|
+| Unit test | Sample of inputs | Proof for every input in the contract |
+| Lint and static analysis | Known patterns | Obligations generated by the semantics |
+| Review by another model | Fallible opinion | Deterministic proof checker |
+| Human code review | Reading under pressure | Review of contract and assumptions |
+| Runtime `panic`/check | Error found in production | Error that cannot compile |
+
+No current guardrail disappears tomorrow. But the hierarchy inverts: today proof is the exotic luxury and tests are the base; in the scenario Rattle sketches, the base is the proved contract and tests become the net for whatever lies outside the formal model. For those already working with skills, specs, and agents — as we have been doing on this blog — the reading is: **the skill teaches the process, the contract fixes the promise, the proof collects**. Complementary layers, not competitors.
+
+## What to expect from the future
+
+Three grounded predictions. First: **nobody rewrites their backend in Rattle in 2027.** It is an unmaintained preview in a systems niche, and the barrier of writing proofs is real for humans — Anthropic's bet is precisely that models will write the proofs, and that still has to prove itself at scale outside the lab. Second: **the idea leaks into the languages we already use.** Verifiable contracts, types carrying invariants, and verifiers in CI will show up as libraries, compiler plugins, and language features in Rust, Go, and Java long before a new language dominates. Third: **the bottleneck moves from writing to specifying.** When generating code and proof gets cheap, the valuable professional is whoever can formulate the right promise — precondition, postcondition, invariant — and notice when the contract is weak. It is, deep down, the same skill as writing a good spec for an agent today; only with mathematical consequences.
+
+And throughput, performance, compute cost — the right questions for someone coming from Go? The design promise is good: no runtime checks, a backend aiming at LLVM O3 level, and memory safety without a garbage collector — systems-language performance with predictable consumption. But a promise is not a measurement: the public numbers are preliminary and Anthropic's own. Cost shifts to compile time and proof generation — compute spent once, at build, to save forever at runtime and in incidents. If that trade closes, it is the cheapest trade in software history. If it does not, Rattle remains what it is today: the most interesting experiment of the year on living with code we did not write.
+
+Lucy closes the scroll, Vivi rests the hammer, and the little robot finally blinks. The forge is still a lab, but the direction is set: in the future, we will not ask whether the AI wrote beautiful code. We will ask where the proof is.
+
+## Sources
+
+- [anthropics/rattle repository](https://github.com/anthropics/rattle) — README, threat model, and demos (Dec 2026)
+- December 2026 coverage of the launch and the preview's limits
