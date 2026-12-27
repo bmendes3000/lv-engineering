@@ -1,0 +1,122 @@
+---
+title: "Anti-entropia: como réplicas descobrem que divergiram sem varrer tudo"
+description: "Uma réplica ficou horas fora do ar e voltou divergente em silêncio. Merkle trees encontram a divergência trocando hashes, não o dataset inteiro — medimos quanto isso economiza, e quando deixa de economizar."
+category: "architecture"
+tags: ["System Design", "Anti-entropia", "Merkle Tree", "Dynamo", "Cassandra", "Replicação"]
+difficulty: "advanced"
+lang: "pt"
+pubDate: 2026-12-27
+readingTime: 11
+cover: "/images/articles/anti-entropia.jpg"
+featured: false
+translationKey: "anti-entropia-merkle-tree"
+---
+
+Entre duas torres-biblioteca de pedra, Lucy — loira, de azul e branco, o **L** bordado na manga — segura um pergaminho e olha para cima. Do outro lado, Vivi — moreninha, cabelo escuro preso com xuxinhas dos dois lados, de vermelho e branco, o **V** na manga — levanta o pergaminho dela na mesma direção. No meio das duas, uma árvore gigantesca cobre o céu do entardecer: o tronco e quase todos os galhos brilham em runas douradas, mas um pedaço da copa, no alto à direita, arde em vermelho. Abaixo, pagodes, lanternas e um torii. As irmãs não estão conferindo pergaminho por pergaminho: estão olhando para a árvore, porque ela já sabe onde as duas bibliotecas divergem. É exatamente esse o truque de hoje.
+
+## A falha concreta: a réplica que voltou "saudável"
+
+Imagine um KV replicado em três nós. Às 2h da manhã, o nó C perde a rede — ou o disco, ou a AZ inteira. O sistema, desenhado para disponibilidade, continua aceitando escrita nos nós A e B. Às 5h, C volta. O health check fica verde, o tráfego retorna, e ninguém percebe o problema: durante três horas, milhares de escritas aconteceram sem C. Pior: ninguém sabe **quais**. As réplicas divergiram em silêncio, e divergência silenciosa é o pior tipo, porque cada leitura que cai em C devolve um passado que o resto do sistema já superou.
+
+A pergunta de engenharia é: como C descobre o que perdeu sem baixar o dataset inteiro de A? Se são 100 milhões de chaves e só 300 divergiram, varrer tudo para achar 300 é pagar o preço do dataset inteiro pelo erro de uma madrugada. E esse reparo não pode ser um evento raro e heroico: ele precisa rodar em background, para sempre, sem derrubar a latência de quem está lendo e escrevendo de verdade.
+
+Esse é o problema que o paper do Dynamo (DeCandia et al., SOSP 2007) chama de sincronização de réplicas para falhas permanentes, resolvido com um protocolo de **anti-entropia** baseado em Merkle trees. O nome é emprestado da física de propósito: entropia aqui é a divergência que só cresce se ninguém fizer nada; anti-entropia é o processo contínuo que a empurra de volta para zero.
+
+## Três mecanismos, três alcances
+
+Antes da árvore, vale separar os três mecanismos que sistemas estilo Dynamo combinam, porque eles cobrem janelas de falha diferentes:
+
+| Mecanismo | Quando age | O que cobre | O que não cobre |
+|---|---|---|---|
+| Hinted handoff | Na escrita, com a réplica fora | Indisponibilidade curta: outro nó guarda a escrita com um "bilhete" de destino e entrega quando C volta | Falha longa: o bilhete expira, o nó que guardava também cai, a escrita nunca chegou a ninguém |
+| Read repair | Na leitura | Chaves quentes: a leitura compara réplicas, detecta a versão velha e corrige em background | Chave fria que ninguém lê continua divergente para sempre |
+| Anti-entropia (Merkle) | Em background, periodicamente | Tudo, inclusive o que ninguém leu: compara o dataset inteiro por hashes e repara as faixas divergentes | Não é instantânea: entre dois ciclos, a divergência existe e pode ser lida |
+
+Repare na complementaridade: hinted handoff é a ambulância, read repair é o conserto oportunista, anti-entropia é a faxina programada que garante que **eventualmente** tudo converge — inclusive o dado que nenhum dos outros dois mecanismos jamais tocaria. Quem só tem os dois primeiros tem convergência provável; quem tem o terceiro tem convergência auditável.
+
+## A ideia: uma árvore de selos sobre faixas de chaves
+
+A Merkle tree nasceu longe dos bancos de dados: Ralph Merkle a descreveu no contexto de assinaturas digitais (tese de 1979; artigo no CRYPTO '87), onde um único hash raiz autentica um conjunto inteiro de mensagens. O Dynamo importou a estrutura e trocou autenticação por comparação.
+
+O desenho é simples. Divida o espaço de chaves em faixas (no Dynamo, uma árvore por faixa de cada nó virtual; na nossa demo, buckets de 64 chaves). Para cada faixa, calcule o hash do conteúdo: essa é uma **folha**. Agrupe folhas em pares e faça hash dos pares: esses são os nós internos. Repita até sobrar um único hash, a **raiz**. A propriedade que importa: se qualquer chave de uma faixa muda, a folha muda, e a mudança sobe até a raiz. Raízes iguais significam, com probabilidade esmagadora, datasets iguais — e você descobriu isso trocando 32 bytes.
+
+Se as raízes divergem, desça: compare os filhos. Galho com hash igual está sincronizado e é podado sem custo. Galho divergente pede os filhos dele. Você só visita o caminho até as folhas que realmente divergem, então o custo de **localizar** a divergência cresce com o tamanho dela vezes a profundidade da árvore — não com o tamanho do dataset. Chegando à folha divergente, aí sim você troca hashes por chave dentro daquela faixa, identifica os registros e transfere só eles.
+
+O trecho essencial da demo, a descida podando galhos iguais:
+
+```go
+func divergentBuckets(a, b merkleTree) (buckets []int, hashesExchanged int) {
+	type node struct{ level, index int }
+	hashesExchanged = 1 // a raiz
+	if a.root() == b.root() {
+		return nil, hashesExchanged
+	}
+	stack := []node{{level: len(a.levels) - 1, index: 0}}
+	for len(stack) > 0 {
+		n := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if n.level == 0 {
+			buckets = append(buckets, n.index)
+			continue
+		}
+		for _, child := range [2]int{2 * n.index, 2*n.index + 1} {
+			if child >= len(a.levels[n.level-1]) {
+				continue
+			}
+			hashesExchanged++
+			if a.levels[n.level-1][child] != b.levels[n.level-1][child] {
+				stack = append(stack, node{level: n.level - 1, index: child})
+			}
+		}
+	}
+	sort.Ints(buckets)
+	return buckets, hashesExchanged
+}
+```
+
+Dois detalhes que o código de brinquedo esconde e produção cobra. Primeiro: **quem vence** não é decidido pela árvore. Ela só diz *onde* diverge; a resolução é da versão — vector clock no Dynamo, timestamp no Cassandra — e deleção precisa viajar como tombstone, senão a réplica atrasada "ressuscita" o dado apagado e a anti-entropia vira máquina de desfazer delete. Segundo: a árvore é um retrato de um dataset que continua mudando. Comparar árvores construídas em instantes diferentes gera divergência fantasma — folha diferente porque a escrita chegou no meio da construção, não porque alguém perdeu dado. Sistemas reais tratam isso com snapshots/compactação e aceitando falso positivo (reparar o que já estava certo é desperdício; falso negativo é que seria desastre).
+
+## Medindo: varredura completa contra Merkle
+
+Demo reproduzível em `demos/anti-entropia/` (`go run .`, só biblioteca padrão): duas réplicas com 100.000 chaves, valor de 128 bytes, buckets de 64 chaves (1.563 folhas), hash SHA-256 de 32 bytes. A réplica B perdeu um número conhecido de escritas — metade ficou com versão antiga, metade sumiu — espalhadas uniformemente, que é o pior caso para a árvore: cada divergência suja um bucket diferente. Reconciliamos por varredura completa (A manda o hash das 100.000 chaves) e por Merkle (descida + hashes por chave só nos buckets divergentes), contando hashes trocados, registros transferidos e bytes que cruzariam a rede. Rodei quatro vezes: as contagens são idênticas, os tempos variam — a tabela mostra as faixas medidas.
+
+| Divergência | Método | Hashes trocados | Registros transferidos | Bytes na rede | Tempo de comparação |
+|---|---|---|---|---|---|
+| 10 chaves | Varredura completa | 100.000 | 10 | 3.201.470 | ~156–176 ms |
+| 10 chaves | Merkle tree | 805 | 10 | 27.230 | ~1–1,5 ms |
+| 100 chaves | Varredura completa | 100.000 | 100 | 3.214.700 | ~148–194 ms |
+| 100 chaves | Merkle tree | 7.393 | 100 | 251.276 | ~10–14 ms |
+| 1.000 chaves | Varredura completa | 100.000 | 1.000 | 3.347.000 | ~142–161 ms |
+| 1.000 chaves | Merkle tree | 67.130 | 1.000 | 2.295.160 | ~94–118 ms |
+
+A leitura honesta tem três partes. **Com divergência pequena, a economia é brutal**: 10 chaves divergentes custam 805 hashes contra 100.000 — 124× menos hashes, 118× menos bytes. É o cenário da madrugada: o dataset é enorme, o estrago é pequeno, e a árvore cobra pelo estrago. **A economia derrete conforme a divergência espalha**: com 1.000 chaves (1% do dataset) espalhadas, 1.000 dos 1.563 buckets estão sujos e a vantagem cai para 1,5×. Se a divergência fosse concentrada numa faixa só, a árvore continuaria vencendo fácil; espalhada, ela degenera para quase-varredura com overhead. **E a CPU local não é grátis**: construir as duas árvores do zero custou ~160–315 ms por cenário nas minhas execuções — mais que a própria varredura. A Merkle tree economiza rede e leitura no caminho de comparação; se você a reconstrói do zero a cada reparo, trocou banda por CPU. É por isso que sistemas reais a mantêm incrementalmente ou a constroem durante a compactação, quando os dados já estão sendo lidos de qualquer jeito.
+
+Nota de condições: tudo em processo, sem rede de verdade — "bytes na rede" é contabilidade (hashes × 32 + registros), e os round-trips da descida (um por nível, ~11 níveis aqui) não aparecem no tempo. Num sistema real, ou você paga latência por nível ou manda subárvores inteiras e paga bytes: o trade-off não some, ele muda de bolso.
+
+## Cassandra: o repair é operação, não mágica
+
+O Cassandra herdou o desenho do Dynamo e expõe a anti-entropia como **repair**: compara Merkle trees das faixas de token comuns entre réplicas e faz streaming só das seções fora de sincronia. O detalhe operacional que muita gente aprende do jeito difícil: repair não roda sozinho — é o operador quem dispara via `nodetool repair`, porque ele gera I/O de disco e rede suficiente para machucar o cluster se disparado sem critério. A documentação sugere repair incremental a cada 1–3 dias e full a cada 1–3 semanas como ponto de partida, e há um relógio duro por trás: com `gc_grace_period` padrão de 10 dias, uma réplica precisa ser reparada dentro dessa janela, senão tombstones são coletados antes de a deleção chegar a todos — e o dado apagado volta dos mortos. Anti-entropia, em produção, é um compromisso de agenda com consequência de correção, não um botão de "otimizar".
+
+O trade-off explícito, então: você paga construção/manutenção da árvore, I/O periódico de reparo e a complexidade de tombstones e versões; em troca, ganha convergência garantida de todo o dataset com custo proporcional à divergência, sem coordenação no caminho da escrita. É o preço de aceitar escrita sempre (o "always writable" do Dynamo) sem abrir mão de convergir depois.
+
+## E CRDTs? A alternativa que dispensa o reparo
+
+Há uma escola que ataca o problema pelo outro lado: em vez de detectar e reparar divergência, desenhe tipos de dados que **não divergem** — os CRDTs de Shapiro, Preguiça, Baquero e Zawirski (2011). Se a operação de merge é comutativa, associativa e idempotente, réplicas que receberam o mesmo conjunto de atualizações convergem por construção, sem árvore, sem repair, sem resolução de conflito. Contadores, conjuntos, registros e até sequências de texto colaborativo têm desenhos CRDT sólidos.
+
+Quando não serve: quando o seu dado não tem merge natural. Saldo bancário com regra "nunca negativo", estoque que não pode vender duas vezes a última unidade, qualquer invariante global — CRDT garante convergência, não garante a invariante; ele converge alegremente para o estado inválido. Também cobra metadados que crescem (tombstones e vetores de versão de novo, agora dentro do tipo) e exige que o modelo de dados inteiro caiba no catálogo. CRDT e anti-entropia não são rivais excludentes: mesmo com CRDT, alguém precisa entregar as atualizações que uma réplica perdeu — e descobrir o que ela perdeu é, de novo, um problema de reconciliação.
+
+## Quando NÃO usar
+
+- **Dataset pequeno ou divergência sempre grande**: se varrer tudo custa pouco, ou se a cada reparo metade dos buckets está suja, a árvore é complexidade sem retorno — a demo mostra a vantagem virando 1,5× já em 1% espalhado.
+- **Consistência forte no caminho da escrita**: se você usa consenso (Raft/Paxos) e quorum de escrita, a réplica atrasada se atualiza pelo log do líder; anti-entropia vira redundância, não necessidade.
+- **Sem orçamento operacional**: repair periódico exige agenda, throttling e monitoramento. Um mecanismo que ninguém roda é pior que nenhum, porque cria falsa sensação de convergência — pergunte a quem perdeu dado com `gc_grace_period` vencido.
+- **Dado que não pode divergir nem por um ciclo**: anti-entropia é convergência eventual com relógio; se a janela entre reparos é inaceitável para o negócio, o problema é o modelo de consistência, não o reparo.
+
+Lucy fecha o pergaminho e Vivi abaixa o dela: a copa vermelha continua acesa até alguém descer galho a galho e conferir só o que divergiu. Essa é a moral da anti-entropia — não é sobre nunca divergir, porque réplica que aceita escrita sempre vai divergir. É sobre descobrir onde, pagando pelo tamanho do estrago, e não pelo tamanho da biblioteca inteira.
+
+## Referências
+
+- DeCandia et al., [Dynamo: Amazon's Highly Available Key-value Store](https://doi.org/10.1145/1294261.1294281), SOSP 2007 — anti-entropia com Merkle trees, hinted handoff e read repair no desenho original.
+- Merkle, [A Digital Signature Based on a Conventional Encryption Function](https://link.springer.com/chapter/10.1007/3-540-48184-2_32), CRYPTO '87 (ideia da tese de 1979) — a árvore de hashes antes de virar ferramenta de reconciliação.
+- Apache Cassandra, [Repair](https://cassandra.apache.org/doc/3.11/cassandra/operating/repair.html) — repair incremental/full, custo de I/O e a relação com `gc_grace_period`.
+- Shapiro, Preguiça, Baquero e Zawirski, [A comprehensive study of Convergent and Commutative Replicated Data Types](https://hal.inria.fr/inria-00555588), INRIA 2011 — a alternativa CRDT e suas condições de convergência.
