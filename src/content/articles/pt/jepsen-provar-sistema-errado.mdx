@@ -1,0 +1,145 @@
+---
+title: "Jepsen: como provar que seu sistema está errado (antes do cliente)"
+description: "Partição no meio da escrita, dado confirmado que some, leitura velha com cara de nova. O Jepsen injeta a falha, grava o histórico e deixa um verificador julgar a promessa de consistência."
+category: "architecture"
+tags: ["Jepsen", "Sistemas Distribuídos", "Linearizabilidade", "Consistência", "Teste de Falhas"]
+difficulty: "advanced"
+lang: "pt"
+pubDate: 2026-12-27
+readingTime: 11
+cover: "/images/articles/jepsen.jpg"
+featured: false
+translationKey: "jepsen-provar-sistema-errado"
+---
+
+Lucy, a loira mais velha de armadura azul com o **L** no peito, segura uma tesoura gigante sobre a mesa do tribunal — e a ponte de cordas da maquete entre os dois penhascos já está partida e pendurada no meio. Na mesa, uma ampulheta vaza areia pelo tampo. Do outro lado, Vivi, a moreninha de cabelo escuro com xuxinhas rosas dos dois lados e o **V** na armadura vermelha, confere um pergaminho comprido cheio de carimbos, martelo de juiz e selos de cera ao lado, com o castelo aceso no entardecer atrás dela. A divisão de trabalho é o artigo inteiro: Lucy corta a rede, bagunça o relógio e pausa o processo; Vivi não opina — ela julga o histórico. Bem-vindo ao **Jepsen**.
+
+## A falha concreta: "funcionava" até a rede partir
+
+Imagine o sistema dos sonhos do slide: três nós, replicação, escrita confirmada só depois da maioria, leitura "fortemente consistente" na documentação. Os testes passam, o load test passa, o dashboard está verde há meses.
+
+Aí, numa terça qualquer, a rede parte no meio de uma escrita. Um cliente grava `saldo = 900`, recebe o OK — confirmado, comemorado, talvez até cobrado. Outro cliente, do outro lado da partição, lê `saldo = 1000`, o valor de antes. Pior: quando a rede volta, a escrita confirmada some na reconciliação, porque o lado que "venceu" nunca a viu. Ninguém recebeu erro. Nenhum log gritou. O sistema mentiu com educação, que é o tipo mais caro de mentira.
+
+Esse é o ponto cego clássico: teste comum verifica o caminho em que nada quebra no instante errado. O bug mora no interleaving — partição durante a eleição, pausa longa de GC bem quando o lease expira, relógio adiantado fazendo um nó acreditar que ainda é líder. Você não encontra isso com mais um teste unitário. Você encontra **quebrando o sistema de propósito, enquanto ele trabalha, e conferindo se a promessa sobreviveu**.
+
+É exatamente o que o Jepsen faz. Criado por Kyle Kingsbury a partir de 2013, ele virou a auditoria pública mais temida dos bancos de dados distribuídos: uma série de análises em que sistemas reais são submetidos a falhas reais e julgados contra o modelo de consistência que eles mesmos anunciam. As classes de falha que essas análises já expuseram, repetidamente, são as que tiram o sono: escrita confirmada e depois perdida, leitura velha servida como se fosse nova, split-brain com dois lados aceitando escrita ao mesmo tempo. Não é que todo sistema seja ruim; é que a distância entre a promessa do marketing e o comportamento sob partição costuma ser maior do que o time imagina.
+
+## O método: clientes, némesis e um juiz sem simpatia
+
+Um teste Jepsen tem três peças, e nenhuma delas confia nas outras:
+
+| Peça | Papel | Analogia da capa |
+|---|---|---|
+| Clientes concorrentes | Geram operações (read, write, compare-and-set, transações) e gravam cada invocação e cada resposta | Os mensageiros cruzando a ponte |
+| Némesis | Injeta falhas durante a carga: partição de rede, pausa e morte de processo, skew de relógio | Lucy, de tesoura na mão |
+| Verificador (checker) | Recebe o histórico gravado e decide se ele poderia ter saído de uma implementação correta | Vivi, conferindo o pergaminho |
+
+Repare no que **não** há: o Jepsen não lê seu código, não conhece seu algoritmo de consenso (o Raft já teve artigo próprio por aqui; aqui ele é só um suspeito entre outros) e não se importa com a sua arquitetura. É caixa-preta de propósito. Se a promessa é "leitura enxerga a última escrita confirmada", o histórico tem que sustentar essa frase — não importa quantos diagramas bonitos existam.
+
+A injeção de falhas merece detalhe, porque é onde mora a crueldade produtiva. Partição não é só "desligar um nó": pode ser parcial e assimétrica, com A falando com B mas B sem responder a A. Pausa de processo (um `SIGSTOP`, por exemplo) simula aquela pausa longa de GC ou de VM congelada em que o nó some por segundos e volta achando que nada mudou — o cenário perfeito para um líder zumbi aceitar escrita com lease vencido. Skew de relógio ataca quem usa timestamp como verdade: adiante o relógio de um nó e veja se o sistema passa a acreditar no futuro dele. Cada falha é uma pergunta; o histórico é a resposta gravada.
+
+## Linearizabilidade: a promessa escrita como matemática
+
+Para julgar, o verificador precisa de uma definição precisa de "correto". A mais comum nos testes Jepsen é a **linearizabilidade**, definida por Herlihy e Wing em 1990: cada operação parece acontecer atomicamente num instante entre a sua invocação e a sua resposta, e esses instantes respeitam o tempo real — se a operação A terminou antes de B começar, A acontece antes de B na ordem final. Em português claro: o sistema distribuído tem que se comportar como se existisse uma cópia só do dado, operada por uma fila única.
+
+Isso transforma a pergunta vaga "está consistente?" numa pergunta decidível sobre o histórico: **existe uma ordem total das operações que respeite o tempo real e em que cada leitura devolva a última escrita dessa ordem?** Se existe, o histórico é linearizável. Se não existe, você tem um contraexemplo concreto — não uma opinião, não um "acho que vi um dado velho": uma sequência gravada de invocações e respostas que nenhuma implementação correta poderia ter produzido.
+
+O verificador original do Jepsen para esse trabalho é o **Knossos**, que busca essa ordem com backtracking e poda. Para transações, o ecossistema usa o **Elle**, que detecta anomalias de isolamento procurando ciclos num grafo de dependências entre transações — outra técnica, para uma promessa diferente (isolamento transacional, não linearizabilidade de objeto único). A distinção importa: cobrar linearizabilidade de um sistema que promete só consistência eventual não é rigor, é erro de categoria. O juiz só é justo se a lei for a que o sistema assinou.
+
+E aqui está a assimetria que você precisa internalizar: **reprovar é prova; aprovar é só ausência de prova contrária.** Um histórico reprovado demonstra o bug. Mil históricos aprovados demonstram que aqueles mil cenários, naqueles timings, não quebraram. O Jepsen é uma máquina de encontrar contraexemplos, não um certificado de correção.
+
+## A demo: um mini-Jepsen em Go
+
+Para não ficar só na teoria, construímos um verificador simplificado no espírito do Knossos (código completo em `demos/jepsen/`). Quatro clientes concorrentes operam um registrador — write e read de um inteiro — gravando invoke/complete de cada operação com um relógio lógico, com latência simulada para as operações se sobreporem de verdade. São 26 operações por histórico: uma escrita inicial, 4 clientes × 6 operações e uma leitura final de conferência, depois que tudo aquiesce. Dois cenários:
+
+- **Correto:** um registrador protegido por mutex. Toda leitura enxerga a última escrita; o verificador tem que aprovar.
+- **Quebrado:** sob "partição" simulada, as escritas são confirmadas na primária, mas as leituras são respondidas por uma réplica isolada, congelada no estado de antes da partição. É a leitura velha clássica.
+
+O coração do verificador é a busca pela linearização: só pode entrar na ordem uma operação cujos predecessores em tempo real já entraram, e leitura só entra se devolver o valor corrente do registrador. Estados mortos são memorizados pela máscara de operações já ordenadas mais o valor atual:
+
+```go
+search = func(done uint32, value int) bool {
+	if done == (1<<n)-1 {
+		return true
+	}
+	key := uint64(done)<<32 | uint64(uint32(value))
+	if dead[key] {
+		return false
+	}
+	nodes++
+	for i, op := range ops {
+		if done&(1<<i) != 0 || precede[i]&^done != 0 {
+			continue // ja ordenada, ou predecessor em tempo real pendente
+		}
+		if !op.Write && op.Value != value {
+			continue // leitura nao devolve o valor corrente: fora
+		}
+		next := value
+		if op.Write {
+			next = op.Value
+		}
+		if search(done|(1<<i), next) {
+			return true
+		}
+	}
+	dead[key] = true
+	return false
+}
+```
+
+E o registrador quebrado é embaraçosamente simples — como costuma ser o bug real depois que alguém aponta para ele:
+
+```go
+func (r *brokenRegister) Write(v int) {
+	r.mu.Lock()
+	r.primary = v // confirma na primaria...
+	r.mu.Unlock()
+}
+
+func (r *brokenRegister) Read() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.replica // ...mas le da replica isolada e congelada
+}
+```
+
+Rodamos 50 históricos por cenário, três vezes. Aprovações e reprovações foram idênticas nas três execuções; nós de busca e tempos variam um pouco com o escalonamento das goroutines, então a tabela traz os intervalos observados:
+
+| Cenário | Históricos | Ops/histórico | Aprovados | Reprovados | Nós de busca (média) | Verificação (média) |
+|---|---|---|---|---|---|---|
+| Correto (mutex) | 50 | 26 | 50 | 0 | 48–55 | 17–21 µs |
+| Quebrado (partição, réplica velha) | 50 | 26 | 0 | 50 | 61–69 | 32–37 µs |
+
+Além de reprovar, a demo aponta a operação violadora. Numa das execuções: a leitura nº 6, do cliente 1, invocada em t=8, devolveu `1` — mas a escrita de `1002` já tinha sido confirmada em t=7, antes de a leitura sequer começar. Não existe ordem que salve esse histórico: em tempo real, a escrita de `1002` vem antes da leitura, e leitura linearizável teria que enxergá-la ou algo mais novo. É o contraexemplo em miniatura, do mesmo tipo que as análises públicas do Jepsen apresentam em escala real.
+
+Limites honestos da demo: é um registrador único, histórico pequeno e modelo simplificado. Verificar linearizabilidade é um problema combinatoriamente explosivo no caso geral — sem a poda por tempo real e a memoização, a busca afoga. O Knossos e o Elle existem porque históricos de verdade têm milhares de operações, transações e operações com resultado desconhecido (timeout: a escrita aconteceu ou não?). A demo ensina o mecanismo; ela não substitui a ferramenta.
+
+## O trade-off, sem maquiagem
+
+Jepsen cobra caro em três moedas. **Tempo de engenharia:** modelar a promessa, escrever o workload, montar o ambiente com injeção de falha e interpretar contraexemplos é trabalho de especialista, não um checkbox de CI. **Não-determinismo:** o bug pode precisar de um timing específico; rodar uma vez e aprovar não significa quase nada, e reproduzir uma reprovação pode exigir muitas rodadas. **Escopo:** ele julga o comportamento observável contra o modelo que você declarou — se o modelo estiver errado (promessa mal escrita, semântica de timeout mal definida), o veredito perde o sentido.
+
+Em troca, você compra a única coisa que teste comum não vende: evidência sobre o sistema **sob falha**, que é exatamente onde a promessa de consistência vale dinheiro. A pergunta econômica é simples: quanto custa, para o seu produto, uma escrita confirmada que some? Se a resposta envolve saldo, estoque, pedido pago ou dado regulado, o Jepsen é barato. Se envolve um contador de likes, ele é teatro.
+
+## Quando NÃO usar (e os limites do método)
+
+- **Sistema de nó único ou CRUD sem promessa de consistência distribuída.** Sem réplica e sem partição, não há o que a némesis corte. Teste de propriedade e teste de integração resolvem.
+- **Consistência eventual assumida de verdade.** Se o produto aceita leitura velha e reconcilia depois, linearizabilidade é a lei errada. Modele a promessa real — ou admita que ela não existe.
+- **MVP validando mercado.** Antes de provar que o sistema sobrevive à partição, prove que alguém quer o sistema. Jepsen entra quando a promessa vira contrato com cliente.
+- **Como substituto de especificação.** O Jepsen testa a implementação contra o modelo; ele não diz se o modelo é o certo, nem explora o espaço de estados do protocolo como uma especificação formal exploraria. São ferramentas complementares: especificar para pensar, Jepsen para conferir o binário real, incluindo a configuração que vai para produção — que é onde muita promessa morre.
+- **Em produção, sem rede de proteção.** Némesis é para ambiente controlado. Particionar produção para "testar resiliência" sem blast radius definido é só um incidente com nome bonito.
+
+E o limite que nunca some: aprovar não prova. O Jepsen reduz o espaço onde o bug pode se esconder; ele não o elimina. Quem vende "passou no Jepsen" como garantia absoluta entendeu o método ao contrário.
+
+## Por onde começar sem montar um laboratório
+
+Você não precisa replicar a infraestrutura completa para colher o essencial. Comece declarando a promessa numa frase testável ("leitura após escrita confirmada enxerga essa escrita ou uma mais nova"). Grave histórico de verdade: invoke, complete e resultado de cada operação, incluindo timeout como resultado desconhecido. Injete uma falha por vez em staging — partição primeiro, pausa de processo depois, skew de relógio em seguida — enquanto clientes concorrentes trabalham. E julgue o histórico com um verificador, nem que seja um simplificado como o da demo, antes de partir para Knossos ou Elle. Cada reprovação vira um caso de regressão com nome e sobrenome.
+
+No fim, a cena da capa é o resumo honesto: Lucy vai cortar a ponte de qualquer jeito — a rede real faz isso sem pedir licença, no pior instante, com o cliente olhando. A única escolha sua é se quem confere o pergaminho é a Vivi, no seu ambiente, com tempo de corrigir… ou o cliente, em produção, com o saldo errado na tela.
+
+## Referências
+
+- Jepsen — análises públicas e documentação do método: https://jepsen.io/analyses
+- Jepsen (código-fonte do framework): https://github.com/jepsen-io/jepsen
+- Knossos — verificador de linearizabilidade: https://github.com/jepsen-io/knossos
+- Elle — verificador de consistência transacional: https://github.com/jepsen-io/elle
+- Herlihy, M. P.; Wing, J. M. "Linearizability: A Correctness Condition for Concurrent Objects", ACM TOPLAS, 1990: https://dl.acm.org/doi/10.1145/78969.78972
