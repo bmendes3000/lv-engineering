@@ -1,0 +1,162 @@
+---
+title: "Fencing token: por que seu lock distribuído não protege nada"
+description: "O lease expira, o dono antigo acorda e escreve por cima do novo. Sem um token monotônico validado no recurso, o lock é só uma sugestão — com demo em Go medida."
+category: "architecture"
+tags: ["System Design", "Distributed Systems", "Locking", "Fencing Token", "Go"]
+difficulty: "advanced"
+lang: "pt"
+pubDate: 2026-12-27
+readingTime: 11
+cover: "/images/articles/fencing-token.jpg"
+featured: false
+translationKey: "fencing-token"
+---
+
+Olhe a capa: ela é o bug inteiro desenhado. À esquerda, sob cerejeiras, céu de entardecer roxo e laranja e um castelo japonês ao fundo, Lucy — a mais velha, loira de cabelo longuíssimo, capa branca e azul, escudo com a letra **L** — está congelada no meio do passo, olhos fechados, faíscas de gelo ao redor, apertando uma chave antiga de latão. À direita, diante de um portão-cofre colossal de madeira escura, vigas vermelhas em estilo torii, correntes, engrenagens e discos de selo de bronze crescentes, Vivi — a mais nova, moreninha de cabelo escuro com xuxinhas dos dois lados, capa vermelha e azul, escudo com a letra **V** — gira a grande roda do cofre com uma mão e ergue com a outra uma chave nova, brilhando dourado. Lanternas acesas, pétalas caindo.
+
+Lucy pegou a chave e o tempo parou para ela. O mundo, não: Vivi trocou o selo e entrou. Quando Lucy descongelar, a chave velha ainda estará na mão dela, com certeza absoluta de que ainda é a dona. A pergunta que salva o tesouro é: o cofre sabe dizer "essa chave é de uma época anterior, não aceito"?
+
+Se o seu sistema usa lock distribuído com TTL — Redis, etcd, ZooKeeper, uma linha no banco com `expires_at` —, Lucy é o seu processo. E, na maioria das implementações que eu vejo, o cofre não sabe dizer não.
+
+## A falha, em câmera lenta
+
+Dois workers disputam o direito de escrever num registro: um pagamento, uma fatura, um saldo. O worker A adquire o lock com TTL de 30 segundos. Aí acontece qualquer coisa rotineira: uma pausa de GC *stop-the-world* de 45 segundos, a VM suspensa e migrada pelo hipervisor, *CPU throttling* congelando o container, um `SIGSTOP`, ou a rede de A some — menos a rede entre A e o banco.
+
+O ponto crucial: **A não sabe que pausou.** Para o processo, foram microssegundos entre uma instrução e a seguinte. Nenhum erro, nenhuma conexão perdida, nenhum relógio pulando — relógio de parede em VM suspensa é ficção otimista.
+
+Enquanto isso, o TTL vence e o lock faz o que prometeu: expira, para não ficar preso num dono morto. O worker B adquire legitimamente, escreve o valor novo, libera. Então A acorda, continua com o estado velho na memória, convencido de que detém o lock — ninguém lhe disse o contrário — e escreve por cima de B.
+
+| Tempo | Worker A (Lucy) | Lock | Worker B (Vivi) | Registro |
+| --- | --- | --- | --- | --- |
+| t=0s | adquire o lock | dono: A, expira em 30s | esperando | v1 |
+| t=1s | pausa (GC/VM/rede) | dono: A | esperando | v1 |
+| t=30s | ainda pausado | lease expira | adquire o lock | v1 |
+| t=32s | ainda pausado | dono: B | escreve v2, libera | v2 |
+| t=46s | acorda e escreve v1' | livre | — | **v1' (corrompido)** |
+
+Nenhum componente falhou — e o sistema perdeu a escrita de B. É o bug que não aparece em teste, não gera erro no log e só surge semanas depois, quando alguém pergunta por que o saldo voltou no tempo.
+
+## Lease não é lock
+
+Um lock de verdade — `sync.Mutex` em Go, lock de linha num banco — é garantia: enquanto você o detém, ninguém entra. Sem prazo de validade; se o dono travar, todos esperam.
+
+O que Redis, etcd e ZooKeeper vendem como "lock distribuído" é um **lease**: o direito de ser dono *por um tempo*, renovável, que depois caduca automaticamente. Ele existe por um motivo excelente — não dá para distinguir "dono lento" de "dono morto", e sem expiração um processo morto segurando o lock trava o sistema para sempre. A expiração é o preço da disponibilidade.
+
+Mas **um lease não garante exclusão mútua.** Ele garante que, em condições normais, um dono por vez *acredita* ser o dono. Se um dono pausa além do TTL, dois acreditam ao mesmo tempo — e o antigo é o mais perigoso, porque trabalha com estado velho.
+
+Martin Kleppmann colocou isso de forma definitiva em 2016, em ["How to do distributed locking"](https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html), respondendo ao Redlock, o algoritmo de lock do Redis de Salvatore Sanfilippo (antirez), que [defendeu o algoritmo](http://antirez.com/news/101) na sequência. O debate é leitura obrigatória porque os dois falam de coisas diferentes: Kleppmann, de **correção** (dados não serão corrompidos); antirez, de **eficiência** (evitar trabalho duplicado na maioria das vezes). Para eficiência, um lease que falha raramente é ótimo. Para correção, "raramente" significa "num sábado à noite".
+
+Pergunte ao seu lock: se dois donos escreverem ao mesmo tempo uma vez por ano, o que acontece? "Job idempotente roda duas vezes": lease basta. "O saldo corrompe": falta uma peça.
+
+## A peça que falta: fencing token
+
+A solução clássica, que Kleppmann resgata do Chubby (serviço de lock do Google, Mike Burrows, 2006), é o **fencing token**: um número **estritamente crescente** entregue a cada aquisição — 33, depois 34, depois 35. O recurso protegido guarda o maior token já visto e **rejeita qualquer escrita com token menor**.
+
+É o disco de selo novo que Vivi gira. Quando Lucy apresentar a chave da época 33, o cofre já viu a 34 e recusa. A decisão final não é da dona antiga — que nunca vai perceber que perdeu o lock —, é do recurso, que verifica a época de cada escrita.
+
+Três detalhes decidem se o fencing funciona ou é decorativo:
+
+1. **Token monotônico de verdade.** Não serve timestamp do cliente (relógio anda para trás; VM suspensa acorda errada), nem UUID aleatório (sem ordem), nem contador local. Tem que vir de fonte que serializa aquisições: `INCR` do Redis, *revision* do etcd, sufixo do nó efêmero sequencial do ZooKeeper, *sequence* de banco, *sequencer* do Chubby. Token fora de ordem protege o dono errado.
+2. **Validação atômica com a escrita.** Ler, comparar e escrever em passos separados reabre a corrida. No banco: `UPDATE ... WHERE id = ? AND fencing_token < ?`, conferindo linhas afetadas. Na demo: um mutex em volta de comparar-e-escrever.
+3. **Todo caminho de escrita passa pelo fencing.** Um script de manutenção ou job legado escrevendo sem token fura o cofre pelo fundo. Fencing é propriedade do recurso, não de cliente bem-comportado.
+
+Semântica: rejeitar token **menor** permite várias escritas do dono atual com o mesmo token (a demo faz isso, o desenho usual por aquisição). Rejeitar **menor ou igual** exige token novo por escrita. Escolha conscientemente e documente.
+
+## Medindo: a demo em Go
+
+A demo que acompanha o artigo (`demos/fencing-token/`) reproduz a falha com goroutines de verdade. O núcleo é pequeno: lock com lease emitindo tokens crescentes, recurso validando ao escrever:
+
+```go
+// Acquire tenta pegar o lock por ttl. Só tem sucesso se estiver livre
+// ou se o lease anterior já expirou.
+func (l *LockService) Acquire(owner string, ttl time.Duration) (uint64, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.owner != "" && time.Now().Before(l.expiresAt) {
+		return 0, false
+	}
+	l.owner = owner
+	l.expiresAt = time.Now().Add(ttl)
+	l.nextToken++
+	return l.nextToken, true
+}
+
+// Write grava value se o token não for velho. Retorna false quando
+// a escrita é rejeitada pelo fencing.
+func (r *Resource) Write(token uint64, value string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.fencing && token < r.highestToken {
+		return false
+	}
+	if token > r.highestToken {
+		r.highestToken = token
+	}
+	r.value = value
+	return true
+}
+```
+
+Cenário determinístico: TTL de 50 ms, dono 1 pausando 150 ms, dono 2 adquirindo aos 80 ms. Monte Carlo: 1.000 rodadas por modo, TTL de 2 ms, pausa aleatória de 0–6 ms (seed 42, mesmas pausas nos dois modos), dono 2 aos 3 ms. E 2 milhões de escritas medindo o custo de validar. Três execuções reais, VM Linux x86_64, 4 vCPUs, Go 1.25.5:
+
+| Execução | Corrupções sem fencing (/1000) | Corrupções com fencing (/1000) | Escritas velhas rejeitadas | Escrita sem fencing (ns/op) | Escrita com fencing (ns/op) |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 585 | 0 | 586 | 27,3 | 27,5 |
+| 2 | 584 | 0 | 582 | 28,5 | 27,9 |
+| 3 | 579 | 0 | 582 | 29,9 | 37,6 |
+
+No cenário determinístico, o resultado é binário e sempre igual: sem fencing, o valor final é `"escrita-velha-do-dono-1"`; com fencing, a escrita velha é rejeitada e o valor final é `"escrita-nova-do-dono-2"`.
+
+Duas observações honestas. Primeira: só 473 das 1.000 pausas são nominalmente maiores que 3 ms, mas as corrupções passam de 580 — `time.Sleep` e o escalonamento atrasam o despertar do dono 1 além da fronteira em rodadas extras. A medição foi vítima, em milissegundos, do fenômeno descrito em segundos: pausas reais são piores que as nominais, e "meu TTL é 10x a operação" não é argumento de correção.
+
+Segunda: validar o token custou ruído (27–38 ns/op nos dois modos, dominado pelo mutex). Caro é mudar o recurso para aceitá-lo — esse é o trade-off real.
+
+E o que a demo **não** prova: lock e recurso estão no mesmo processo, sem rede nem relógios divergentes. Ela isola uma variável — pausa maior que o TTL — e mostra que ela sozinha quebra o lease sem fencing. Em produção há mais formas de pausar, não menos.
+
+## O trade-off, sem maquiagem
+
+| | Lease sozinho | Lease + fencing token |
+| --- | --- | --- |
+| Garante exclusão mútua sob pausa longa? | Não | Sim, se o recurso validar atomicamente |
+| Exige mudança no recurso protegido? | Não | Sim: guardar o maior token e rejeitar menores |
+| Funciona com recurso de terceiros (API externa)? | Sim (mas sem garantia) | Só se a API aceitar token/versão condicional |
+| Custo por escrita | — | Uma comparação de inteiros (ruído, na demo) |
+| Complexidade operacional | Baixa | Média: fonte de token monotônico + todos os caminhos de escrita |
+| Adequado para | Evitar trabalho duplicado (eficiência) | Proteger correção de dados |
+
+O ponto que dói é a segunda linha: fencing é contrato com o recurso, não configuração do lock. Recurso é seu banco? Uma coluna `fencing_token` e um `UPDATE` condicional resolvem. É API de pagamentos de terceiros sem escrita condicional? Nenhum token salva — idempotência, reconciliação ou escritor único via fila. Como diz Kleppmann, se o recurso não verifica o token, lock distribuído não é a ferramenta de correção, e fingir que é sai pior que admitir.
+
+Fencing também **não** protege leituras nem efeitos fora do recurso: Lucy pode acordar, ler com estado velho e enviar um e-mail ou chamar outra API. Isso pede defesas próprias, como chaves de idempotência.
+
+## Quando NÃO usar
+
+- **Um processo só:** `sync.Mutex` é lock de verdade, sem TTL. Não importe problema distribuído para dentro do processo.
+- **Lock só para eficiência:** deduplicar job idempotente, eleger líder de tarefa repetível. Lease sozinho, falha rara aceitável.
+- **Já há concorrência otimista:** escrita com a versão lida e banco rejeitando versão velha (`WHERE version = ?`) já é um primo do fencing. Não duplique.
+- **Recurso não valida e não vai validar:** fencing vira teatro. Escritor único via fila, lock de linha em transação, *unique constraint* arbitrando, ou idempotência + reconciliação.
+- **Operação convergente:** CRDTs e conjuntos *grow-only* absorvem escrita atrasada sem corromper.
+
+Inverso do critério: escrita velha corrompe, recurso é seu, lock tem TTL → fencing não é opcional. É a diferença entre "lock" e "sugestão educada".
+
+## Checklist de implementação
+
+1. Token de fonte que serializa aquisições — nunca relógio ou aleatoriedade.
+2. Maior token persistido **junto** com o dado, na mesma escrita atômica.
+3. Checagem condicional e atômica, conferindo linhas afetadas.
+4. Todos os caminhos de escrita validados — scripts, jobs, admin.
+5. Rejeição gera log/métrica com token velho e atual: é um dono zumbi detectado, você quer saber.
+6. TTL continua (dá disponibilidade), mas ninguém acredita que ele dá correção — comentário no código e runbook.
+
+## De volta ao castelo
+
+Lucy vai descongelar — GC termina, VM volta, rede restabelece — e erguer a chave antiga com a confiança de quem nunca perdeu o cofre. Do ponto de vista dela, nunca perdeu mesmo. A pergunta é se o portão, com os discos de selo crescentes e a roda que Vivi girou, reconhece uma época passada e diz não.
+
+Lease responde "quem *acredita* ser o dono?". Fencing responde "quem pode escrever, segundo o próprio recurso?". Quem protege dados precisa da segunda. O resto é chave velha numa mão congelada.
+
+## Referências
+
+- Martin Kleppmann, ["How to do distributed locking"](https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html), 2016.
+- Salvatore Sanfilippo (antirez), ["Is Redlock safe?"](http://antirez.com/news/101), 2016.
+- Redis, ["Distributed locks with Redis"](https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/).
+- Mike Burrows, ["The Chubby lock service"](https://research.google/pubs/the-chubby-lock-service-for-loosely-coupled-distributed-systems/), OSDI 2006.
+- Demo: `demos/fencing-token/` — `go run .` reproduz cenário, Monte Carlo e latência.
